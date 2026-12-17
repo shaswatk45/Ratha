@@ -1,0 +1,38 @@
+[   0.0s] Simulating run-to-failure corpus…
+[   7.2s] units: 680  (train 442 · val 68 · test 170)
+[   8.9s] baseline fitted on 46103 healthy samples
+[  24.4s] windows: train 47146 · val 7094 · test 28235
+[  24.9s] anomaly threshold D² = 31.35 (99th pct of 11564 healthy windows)
+[  24.9s] training fault classifier 32→64→32→10
+[  28.8s]   epoch 1  loss 0.4582  val 0.1597
+[  41.6s]   epoch 4  loss 0.0521  val 0.0712
+[  68.9s]   epoch 8  loss 0.0368  val 0.0530
+[  93.6s]   epoch 12  loss 0.0313  val 0.0550
+[ 118.9s]   epoch 16  loss 0.0295  val 0.0524
+[ 141.1s]   epoch 20  loss 0.0280  val 0.0485
+[ 169.7s]   epoch 24  loss 0.0262  val 0.0546
+[ 193.6s]   epoch 28  loss 0.0256  val 0.0632
+[ 195.3s] training RUL member 1/5
+[ 242.5s] training RUL member 2/5
+[ 357.6s] training RUL member 3/5
+[ 450.6s] training RUL member 4/5
+[ 514.8s] training RUL member 5/5
+[ 586.0s] RUL σ calibration: sigmaScale=5.25, floor=6 h
+[ 586.1s] evaluating on held-out test units…
+[ 626.9s] ──────────────── RESULTS (held-out units) ────────────────
+[ 626.9s] Fault classifier  accuracy 98.2%   macro-F1 98.4%
+[ 626.9s]    NOM    P  98.1%  R  96.2%  F1  97.2%  n=8123
+[ 626.9s]    BRG    P 100.0%  R  99.3%  F1  99.6%  n=2287
+[ 626.9s]    COOL   P 100.0%  R 100.0%  F1 100.0%  n=1810
+[ 626.9s]    INJ    P  99.8%  R  99.6%  F1  99.7%  n=1870
+[ 626.9s]    AIRF   P  99.7%  R  99.4%  F1  99.6%  n=2075
+[ 626.9s]    TURBO  P  94.8%  R  96.3%  F1  95.6%  n=1872
+[ 626.9s]    BATT   P  90.0%  R  98.1%  F1  93.9%  n=1659
+[ 626.9s]    HYD    P  98.9%  R  99.4%  F1  99.1%  n=1988
+[ 626.9s]    TRANS  P  99.6%  R  99.6%  F1  99.6%  n=1859
+[ 626.9s]    SUSP   P 100.0%  R  99.8%  F1  99.9%  n=2129
+[ 626.9s] RUL ensemble      RMSE 48.0 h   MAE 36.5 h   RMSE(≤100h) 25.2 h   90%-band coverage 90.8%
+[ 626.9s] Anomaly detector  false-alarm 0.9%   detection@d≥0.3 100.0%   median lead 246 h
+[ 626.9s] Diagnosis lead    median 244.5 h before failure (135/135 units)
+[ 626.9s] Top sensors       dp_air, hyd_p, egt_sd, vib_hi, batt_v
+[ 626.9s] bundle → public/models/pdm.json (187 KB)

@@ -1,0 +1,8 @@
+node_modules/
+dist/
+# local HTTPS key, records and defect photos
+data/
+# report and slides (contain student IDs)
+docs/
+.claude/
+*.log
