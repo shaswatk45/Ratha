@@ -19,7 +19,8 @@ export class Fleet {
     this.engine = engine;
     this.onAlert = onAlert || (() => {});
     this.rng = makeRng(20261218);
-    this.speed = 1;                 // samples per tick
+    this.speed = 0.02;              // "Demo": one sample per 50 s, so the seeded fleet stays usable for 30+ min
+    this.pending = 0;
     this.randomFaults = true;
     this.simHours = 0;
     this.alerts = [];
@@ -53,7 +54,9 @@ export class Fleet {
 
   tick() {
     if (this.speed <= 0) return;
-    for (let s = 0; s < this.speed; s++) {
+    this.pending += this.speed;
+    if (this.pending < 0.999) return;
+    for (; this.pending >= 0.999; this.pending--) {
       this.simHours += SIM.DT_HOURS;
       for (const v of this.vehicles) this._step(v);
     }
@@ -117,7 +120,9 @@ export class Fleet {
     v.damage[fault] = Math.max(v.damage[fault] || 0, d);
     v.rates[fault] = rate || Math.max(v.rates[fault] || 0, 0.0035);
     v.alerted[fault] = false;
+    this._resample(v);              // show the fault now, not after a full window of new samples
     this._alert(v, 'info', `Instructor injected fault: ${FAULT_BY_ID[fault].name} at ${Math.round(d * 100)}% severity.`, fault);
+    this.assessAll();
     return true;
   }
 
@@ -128,14 +133,17 @@ export class Fleet {
     for (const f of list) { delete v.damage[f]; delete v.rates[f]; v.alerted[f] = false; }
     if (!fault || v.failed === fault) v.failed = null;
     v.lastTop = 'NOM';
-    // purge degraded history so the window reflects the repaired state quickly
-    const rng = v.rng;
-    for (let k = v.buffer.length - SIM.WINDOW; k < v.buffer.length; k++) {
-      v.buffer[k] = readSensors(sampleCondition(rng, v.mix, v.climate, this.simHours), v.damage, rng);
-    }
+    this._resample(v);              // purge degraded history so the window reflects the repaired state
     this._alert(v, 'info', `Maintenance completed${fault ? ': ' + FAULT_BY_ID[fault].name : ''}. Returned to service.`, fault || null);
     this.assessAll(true);
     return true;
+  }
+
+  /** Rewrite the assessment window so it reflects the vehicle's current damage. */
+  _resample(v) {
+    for (let k = v.buffer.length - SIM.WINDOW; k < v.buffer.length; k++) {
+      v.buffer[k] = readSensors(sampleCondition(v.rng, v.mix, v.climate, this.simHours), v.damage, v.rng);
+    }
   }
 
   summary(v) {

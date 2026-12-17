@@ -25,7 +25,7 @@ export async function mount(page) {
       <textarea class="input" rows="3" data-msg placeholder="e.g. All teams: MULE-07 reports overheating. Begin diagnostics."></textarea>
       <div class="row" style="gap:6px"><div class="seg" data-lvl><button data-l="info" class="on">Info</button><button data-l="caution">Caution</button><button data-l="warning">Warning</button></div><span class="sp"></span><button class="btn primary" data-send>${icon('send', 'sm')}Send</button></div>
       <hr class="rule"><div class="fig-cap">Simulation</div>
-      <div class="row wrap" style="gap:6px"><div class="seg" data-speed>${[0, 1, 4, 16, 32].map(s => `<button data-s="${s}">${s ? s + '×' : 'Pause'}</button>`).join('')}</div><label class="row" style="gap:6px;font-size:13px"><input type="checkbox" data-rand> Random faults</label></div>
+      <div class="row wrap" style="gap:6px"><div class="seg" data-speed>${[0, 0.02, 1, 4, 16, 32].map(s => `<button data-s="${s}">${s === 0.02 ? 'Demo' : s ? s + '×' : 'Pause'}</button>`).join('')}</div><label class="row" style="gap:6px;font-size:13px"><input type="checkbox" data-rand> Random faults</label></div>
     </div></section>
   </div>
 

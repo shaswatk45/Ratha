@@ -18,7 +18,7 @@ export async function mount(page) {
     <div class="seg" data-view><button data-v="table">${icon('table-2', 'sm')}Table</button><button data-v="cards">${icon('layout-grid', 'sm')}Cards</button></div>
     <span class="sp"></span>
     <span class="fig-cap">Sim speed</span>
-    <div class="seg" data-speed>${[0, 1, 4, 16, 32].map(s => `<button data-s="${s}">${s ? s + '×' : icon('pause', 'sm')}</button>`).join('')}</div>
+    <div class="seg" data-speed>${[0, 0.02, 1, 4, 16, 32].map(s => `<button data-s="${s}">${s === 0.02 ? 'Demo' : s ? s + '×' : icon('pause', 'sm')}</button>`).join('')}</div>
     <label class="row" style="gap:6px;font-size:13px"><input type="checkbox" data-rand> Random faults</label>
   </div>
   <div class="grid" style="grid-template-columns:220px repeat(3,minmax(0,1fr));" data-kpis></div>

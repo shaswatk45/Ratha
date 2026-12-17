@@ -80,7 +80,7 @@ Shipped model metrics (held-out *units*, not just held-out windows) are in `ml/r
 
 1. **Command → Fleet**: readiness, an NMC vehicle and its RUL. "On test units the AI raises the alarm a median ~245 engine-hours before functional failure."
 2. **Digital Twin** of BASTION-01: heat-map, x-ray, AI explanation. Hit **Cast to phone AR**, and the phone (in AR Field Mode) shows the same vehicle on the table.
-3. **Instructor Console**: inject a turbo fault into MULE-01 at high sim speed. Watch the AI flag it, then show the ground-truth agreement table.
+3. **Instructor Console**: inject a turbo fault into MULE-01 (it shows at once). The fleet starts at **Demo** speed so it stays usable while you present; pick 4× or more to watch wear progress. Watch the AI flag it, then show the ground-truth agreement table.
 4. **AI Diagnostics** on that vehicle: type a complaint, follow the best-test suggestions, reach a verdict, then go to the repair procedure.
 5. **Procedure**, Practice mode: pick parts on the model; then open the same step in phone AR.
 6. **Phone**: Marker AR on a printed marker, then the defect inspector on something rusty. The capture appears in the instructor gallery.
