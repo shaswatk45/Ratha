@@ -91,7 +91,7 @@ namespace Ratha
             var d = await Backend.Get($"/api/vehicles/{id}?n=240");
             if (id != App.VehicleId) return;   // the user moved on while this was loading
             _detail = d;
-            Apply(); Render();
+            Refresh("detail", () => { Apply(); Render(); });
         });
 
         // ---------- 3D ----------

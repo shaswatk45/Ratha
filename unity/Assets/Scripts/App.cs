@@ -45,6 +45,25 @@ namespace Ratha
         public virtual void AlertsChanged() { }
         public virtual void Clicked(Ray ray) { }
 
+        // A click is a press and a release on the same element. Rebuilding the panel between the two
+        // (live data arrives every second) would replace that element and lose the click, so while
+        // the mouse button is down, rebuilds wait until it is released.
+        private readonly Dictionary<string, Action> _later = new Dictionary<string, Action>();
+
+        protected void Refresh(string what, Action rebuild)
+        {
+            if (Input.GetMouseButton(0)) _later[what] = rebuild;
+            else { _later.Remove(what); rebuild(); }
+        }
+
+        public void RunWaiting()
+        {
+            if (_later.Count == 0 || Input.GetMouseButton(0)) return;
+            var waiting = _later.Values.ToList();
+            _later.Clear();
+            foreach (var a in waiting) a();
+        }
+
         /// <summary>Runs a backend call, showing a message instead of failing silently.</summary>
         protected async void Run(Func<Task> work)
         {
@@ -187,7 +206,9 @@ namespace Ratha
 
         private Button RailButton(string id, string title, int number)
         {
-            var b = Ui.Btn("", "rail-btn", () => Go(id));
+            var b = Ui.Btn("", "rail-btn", null);
+            // the sidebar reacts on press, like a tab bar: nothing can come between press and release
+            b.RegisterCallback<PointerDownEvent>(e => { if (e.button == 0) { Debug.Log("RATHA rail click " + id); Go(id); } }, TrickleDown.TrickleDown);
             b.name = "rail-" + id;
             b.Add(Ui.Text("0" + number, "rail-num"));
             b.Add(Ui.Text(title.ToUpperInvariant(), "rail-text"));
@@ -196,6 +217,7 @@ namespace Ratha
 
         public void Go(string id)
         {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             Tip(null);
             _page?.Close();
             _page = _pages[id];
@@ -205,6 +227,7 @@ namespace Ratha
             _page.Open(_panel, _stage);
             _toast.BringToFront();
             Backend.Send(Node.Obj("type", "page", "page", "unity/" + id));
+            Debug.Log($"RATHA page {id} opened in {clock.ElapsedMilliseconds} ms");
         }
 
         /// <summary>Hides everything but the 3D view, for the headset mode.</summary>
@@ -254,9 +277,19 @@ namespace Ratha
             _online.text = Backend.Online ? "C# BACKEND ONLINE" : "WAITING FOR BACKEND  " + Backend.Url;
         }
 
+        private float _frames, _worst, _since;
+
         private void Update()
         {
+            _page?.RunWaiting();
             _page?.Tick();
+            // a line every 5 s in Player.log, to see how smoothly each page runs
+            _frames++; _worst = Mathf.Max(_worst, Time.unscaledDeltaTime); _since += Time.unscaledDeltaTime;
+            if (_since >= 5)
+            {
+                Debug.Log($"RATHA perf {_page?.Title}: {_frames / _since:0} fps, slowest frame {_worst * 1000:0} ms");
+                _frames = _worst = _since = 0;
+            }
             if (_toast.visible && Time.unscaledTime > _toastUntil) _toast.visible = false;
         }
     }

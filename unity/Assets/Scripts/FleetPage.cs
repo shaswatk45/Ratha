@@ -25,7 +25,7 @@ namespace Ratha
         protected override void Enter()
         {
             App.Rig.Orbit(new Vector3(0.6f, 0, 0), 55, 150, 28, jump: true);
-            FleetChanged(); AlertsChanged();
+            ShowFleet(); ShowAlerts();
         }
 
         /// <summary>Parks the vehicles in rows by type.</summary>
@@ -56,7 +56,9 @@ namespace Ratha
 
         private void Inspect(string id) { App.VehicleId = id; App.Go("twin"); }
 
-        public override void FleetChanged()
+        public override void FleetChanged() => Refresh("fleet", ShowFleet);
+
+        private void ShowFleet()
         {
             var f = Backend.Fleet;
             var vehicles = f["vehicles"].Items;
@@ -96,7 +98,9 @@ namespace Ratha
 
         private void SetSpeed(double speed) => Run(async () => { await Backend.Post("/api/sim", Node.Obj("speed", speed)); await Backend.Refresh(); });
 
-        public override void AlertsChanged()
+        public override void AlertsChanged() => Refresh("alerts", ShowAlerts);
+
+        private void ShowAlerts()
         {
             _alerts.Clear();
             foreach (var a in Backend.Alerts.Take(12))

@@ -33,7 +33,8 @@ namespace Ratha
             Left = NewCamera("Camera", background);
             _right = NewCamera("Right eye", background);
             _right.enabled = false;
-            stage.RegisterCallback<PointerDownEvent>(e => { _down = e.localPosition; _dragging = true; stage.CapturePointer(e.pointerId); });
+            stage.RegisterCallback<PointerDownEvent>(e => { if (e.button != 0) return; _down = e.localPosition; _dragging = true; stage.CapturePointer(e.pointerId); });
+            stage.RegisterCallback<PointerCaptureOutEvent>(_ => _dragging = false);
             stage.RegisterCallback<PointerMoveEvent>(e => { if (_dragging) Turn(e.deltaPosition); });
             stage.RegisterCallback<PointerUpEvent>(e =>
             {
@@ -112,6 +113,13 @@ namespace Ratha
 
         private void LateUpdate()
         {
+            // a release outside the window never reaches the view: let go here, or the view would keep
+            // the mouse and swallow the next click anywhere (the sidebar included)
+            if (_dragging && !Input.GetMouseButton(0))
+            {
+                _dragging = false;
+                if (_stage.HasPointerCapture(PointerId.mousePointerId)) _stage.ReleasePointer(PointerId.mousePointerId);
+            }
             if (_stage?.panel == null || float.IsNaN(_stage.worldBound.width)) return;
             float t = Mathf.Min(1, Time.deltaTime * 9);
             _targetNow = Vector3.Lerp(_targetNow, _target, t);
