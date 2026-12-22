@@ -6,3 +6,13 @@ data/
 docs/
 .claude/
 *.log
+# C# and Unity build output
+bin/
+obj/
+/unity/[Ll]ibrary/
+/unity/Temp/
+/unity/Logs/
+/unity/UserSettings/
+/unity/Build/
+/unity/*.csproj
+/unity/*.sln*

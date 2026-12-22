@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Ratha.Core/Ratha.Core.csproj" />
+    <None Include="golden.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../public/models/*.json" LinkBase="models" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

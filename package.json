@@ -9,7 +9,12 @@
     "build": "vite build",
     "start": "node server/index.js --prod",
     "train": "node ml/train.mjs",
-    "test": "node ml/selftest.mjs"
+    "test": "node ml/selftest.mjs",
+    "backend": "powershell -NoProfile -ExecutionPolicy Bypass -File backend/run.ps1",
+    "backend:test": "powershell -NoProfile -ExecutionPolicy Bypass -File backend/run.ps1 -Test",
+    "export-kb": "node ml/export-kb.mjs",
+    "export-unity": "node ml/export-unity.mjs",
+    "golden": "node ml/golden.mjs"
   },
   "engines": {
     "node": ">=20"

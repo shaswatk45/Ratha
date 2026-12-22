@@ -1,0 +1,77 @@
+# Setting up RATHA on a new Windows laptop
+
+Three parts work together:
+
+| Part | Language | What it is |
+|---|---|---|
+| Backend | C# (ASP.NET Core 8) | Fleet simulator, AI models, REST + WebSocket API. Everything else connects to it |
+| Unity app | C# (Unity 6) | Desktop app: fleet in 3D, digital twin, diagnosis, maintenance bay |
+| Web app | JavaScript (Three.js, WebXR) | Same features in the browser, plus phone AR |
+
+## 1. Install (once)
+
+| Tool | Version | Needed for |
+|---|---|---|
+| [Git](https://git-scm.com/download/win) | any | getting the code |
+| [Node.js](https://nodejs.org) | 20 or newer (LTS) | building the web app |
+| [.NET SDK](https://dotnet.microsoft.com/download/dotnet/8.0) | 8 or newer | the backend (not needed if Unity 6 is installed: the backend uses the .NET inside Unity) |
+| [Unity Hub](https://unity.com/download) + Unity **6000.6.10f1** (any Unity 6 works) with **Windows Build Support (Mono)** | | only to change or rebuild the Unity app |
+
+## 2. Get the code and start the backend
+
+Use a folder **outside OneDrive** (for example `C:\dev`).
+
+```powershell
+git clone https://github.com/shaswatk45/Ratha.git
+cd Ratha
+npm install
+npm run build
+npm run backend
+```
+
+When it prints the addresses, check it at **http://localhost:5173/backend**, a live status page of the C# server. The web app is at http://localhost:5173.
+If Windows Firewall asks about `dotnet.exe`, allow **Private networks**, so a phone on the same Wi-Fi can connect.
+
+## 3. Run the Unity app
+
+**Quickest:** download `RATHA-Unity-Windows.zip` from the [Releases page](https://github.com/shaswatk45/Ratha/releases), unzip it anywhere and run `RATHA.exe` while the backend is running.
+
+**Or build it yourself** (after changing something):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File unity\build.ps1
+& "$env:USERPROFILE\RathaUnity\Build\RATHA.exe"
+```
+
+**Or work in the Unity editor:** in Unity Hub choose *Add → Add project from disk*, pick the `unity` folder, open it and open `Assets/Main.unity`. Press Play, with the backend running. The menu *RATHA → Build Windows app* makes the exe.
+
+### Options
+
+| Command line | Effect |
+|---|---|
+| `-server http://192.168.1.20:5173` | backend on another computer (default `http://localhost:5173`) |
+| `-quality high` / `-quality standard` | graphics level. By default a dedicated graphics card gets **high**: 8× anti-aliasing, 4-cascade shadows, and the frame rate matched to the screen (144 Hz panels included) |
+| `-screen-fullscreen 1` | full screen |
+| `-tour C:\temp\check` | self-test: screenshots of every page, clicks through a procedure, checks every part can be clicked; writes `report.txt` and exits with code 0 when all pass |
+
+Unity app controls: drag to turn the view, mouse wheel to zoom, click a part to select it. In the maintenance bay: W A S D to walk, *Go to part* walks to the current step, *Headset view* splits the picture for a phone viewer (gaze at a part to select it, Esc to leave).
+
+## 4. Check that everything works
+
+```powershell
+npm test               # JavaScript AI: 11 checks
+npm run backend:test   # C# AI and simulator against the JavaScript version: 8,377 values
+```
+
+## Phone (Android, AR)
+
+The phone uses the web app over **https://\<laptop-ip\>:5443** (shown by the backend and on its status page). Accept the certificate warning once. WebXR needs Chrome and Google Play Services for AR.
+
+## Common problems
+
+| Problem | Fix |
+|---|---|
+| `Port 5173 is already in use` | A backend is already running. Use it, or close the other window |
+| Unity app says *Waiting for backend* | Start the backend first, or pass `-server` with the right address |
+| Phone cannot connect | Same Wi-Fi as the laptop; allow `dotnet.exe` (or Node) through Windows Firewall on private networks |
+| `unity\build.ps1` cannot find Unity | Install Unity 6 with Windows Build Support from Unity Hub, or pass `-Unity "D:\path\to\Unity.exe"` |

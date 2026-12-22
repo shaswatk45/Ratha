@@ -2,11 +2,13 @@
 
 **AI-Assisted Augmented Reality Framework for Predictive Maintenance Training and Fault Diagnosis of Defence Vehicle Systems**
 
-RATHA is one connected WebXR platform. The **laptop** runs the command console, the digital twin and the VR maintenance bay. An **Android phone** is the AR field device: it does WebXR, marker tracking, the camera inspector and the vibration sensor. Both talk in real time over Wi-Fi through a Node server. A simulated fleet of 12 armoured vehicles (APC 8×8, MBT, 4×4 truck) streams sensor telemetry into a set of AI models. Those models predict failures, diagnose faults and drive training.
+RATHA is one connected platform: a **C# (ASP.NET Core) backend**, a **Unity desktop app** and a **WebXR app** for the browser and an Android phone. The **laptop** runs the command console, the digital twin and the VR maintenance bay. An **Android phone** is the AR field device: it does WebXR, marker tracking, the camera inspector and the vibration sensor. All of them talk in real time over Wi-Fi through the same backend. A simulated fleet of 12 armoured vehicles (APC 8×8, MBT, 4×4 truck) streams sensor telemetry into a set of AI models. Those models predict failures, diagnose faults and drive training.
 
 *Ratha* is Sanskrit for chariot, the first military vehicle. The design language is a "Field Manual": warm paper, olive drab, stencil type and international-orange callouts. It uses Big Shoulders Stencil, Barlow Condensed, Barlow and IBM Plex Mono, and has a night-ops theme (moon button, top right). See [PLAN.md](PLAN.md) for the full design and architecture rationale.
 
 ---
+
+> **New laptop?** See [SETUP.md](SETUP.md): install, run, Unity app download and troubleshooting.
 
 ## Quick start
 
@@ -26,6 +28,49 @@ npm run dev
      netsh advfirewall firewall add rule name="RATHA" dir=in action=allow protocol=TCP localport=5173,5443
      ```
 - WebXR AR needs **Chrome on Android** with **Google Play Services for AR (ARCore)** installed. Phones without ARCore still get Marker AR, the inspector and the 3D preview.
+
+### C# backend
+
+```powershell
+npm run build      # once, so the backend can also serve the web app
+npm run backend    # http://localhost:5173 and https://<laptop-ip>:5443
+```
+
+Open **http://localhost:5173/backend** for a live status page of the C# server: runtime, memory, time per simulator tick, connected devices and API calls by route. `npm run backend:test` runs the parity test.
+
+`backend/run.ps1` uses an installed .NET 8+ SDK, or the one that ships inside Unity 6, so nothing extra has to be downloaded. The first run may bring up a Windows Firewall prompt for `dotnet.exe`; allow it on *Private* networks so the phone can connect.
+
+The C# backend and the Node server are interchangeable: same REST and WebSocket API, same data file, same trained model (`public/models/pdm.json`). Run one at a time. The only difference is the copilot: the C# backend does not call Claude, so the web app falls back to its offline answers.
+
+| Project | Contents |
+|---|---|
+| `backend/Ratha.Core` | Sensor physics, fleet simulator, predictive-maintenance engine (baseline, anomaly, classifier, RUL), Bayesian diagnosis |
+| `backend/Ratha.Server` | REST API, WebSocket hub, storage, HTTPS certificate, static files |
+| `backend/Ratha.Tests` | Parity test: 8,377 values compared with the JavaScript reference (`npm run golden` regenerates it) |
+
+### Unity app
+
+| Fleet | Digital twin |
+|---|---|
+| ![Fleet page](unity/Screenshots/fleet.jpg) | ![Digital twin page](unity/Screenshots/twin.jpg) |
+| ![Diagnosis page](unity/Screenshots/diagnose.jpg) | ![Maintenance bay](unity/Screenshots/bay.jpg) |
+
+Needs Unity 6 (6000.6.10f1) with Windows build support. No Asset Store or package downloads are used.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File unity/build.ps1
+```
+
+A ready-to-run build is on the [Releases page](https://github.com/shaswatk45/Ratha/releases). This script builds from the command line, without opening the editor, to save memory. The working copy and the result go to `C:\Users\<you>\RathaUnity`, outside OneDrive. Start the backend, then run `RathaUnity\Build\RATHA.exe` (add `-server http://<ip>:5173` if the backend is on another computer). To open the project in the editor, add the `RathaUnity` folder in Unity Hub and open `Assets/Main.unity`.
+
+| Page | What it does |
+|---|---|
+| **Fleet** | All 12 vehicles in 3D with live status, readiness, alert log and simulation speed |
+| **Digital twin** | Health heat-map, x-ray, exploded view, clickable components, fault probabilities, evidence, RUL chart, fault injection |
+| **Diagnose** | Crew complaint in plain words, most useful question, best next tests, work order |
+| **Maintenance bay** | First-person workshop. Do any of the 10 procedures by clicking the parts, guided or assessed; finishing the right one repairs the vehicle. *Headset view* draws both eyes side by side and selects by gaze |
+
+Graphics are set from the graphics card: a dedicated GPU gets the high setting (8× anti-aliasing, 4 shadow cascades, frame rate matched to the screen); `-quality high|standard` overrides it. `RATHA.exe -tour <folder>` runs the self-test: it saves a screenshot of every page, works through a procedure with pointer clicks and checks that every part of every procedure can be clicked on each vehicle type.
 
 ### Optional: LLM copilot
 
@@ -91,6 +136,8 @@ Shipped model metrics (held-out *units*, not just held-out windows) are in `ml/r
 ## Project layout
 
 ```
+backend/  C# backend: Ratha.Core (AI, simulator), Ratha.Server (REST, WebSocket), Ratha.Tests
+unity/    Unity app (C#): Assets/Scripts, shaders, exported vehicle models, build scripts
 server/   Express + WebSocket hub, fleet simulator, store, copilot
 shared/   catalog, physics sim, features, NN, PdM engine, diagnosis, knowledge base (used by server + browser)
 ml/       train.mjs (offline training), selftest.mjs, reports/
@@ -102,6 +149,7 @@ data/     runtime store (work orders, results, defect photos)
 
 ## Known limits
 
+- The Unity app is a Windows desktop build. Its headset view is a side-by-side picture for a phone-style viewer or a projector demo; it has no OpenXR support and has not been tried in a headset. Phone AR stays in the WebXR app.
 - Phone and WebXR flows were built against the specs but have not been tested on a real device. Expect to tune marker size and inspector sensitivity on yours.
 - The defect inspector is colour-based, not a trained detector. Lighting affects it.
 - Claude copilot answers are untested without credentials; the offline BM25 copilot always works.

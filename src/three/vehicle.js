@@ -379,13 +379,13 @@ function buildTRK(k, M) {
   k.mesh(k.box(1.45, 0.8, 2.24, 0.12), paint, { comp: 'hull', part: 'hull', parent: hull, pos: V(3.72, 1.72, 0), cast: true });
   k.mesh(k.box(0.06, 0.5, 1.4, 0.02), dark, { comp: 'hull', part: 'hull', parent: hull, pos: V(4.46, 1.68, 0) });
   for (let i = 0; i < 7; i++) k.mesh(k.box(0.02, 0.46, 0.04, 0.005), k.mat('hull', 0x9a9c8a, { metal: 0.5 }), { comp: 'hull', part: 'hull', parent: hull, pos: V(4.5, 1.68, -0.6 + i * 0.2), edges: false });
-  const ws = k.mesh(new THREE.PlaneGeometry(0.85, 2.0), glass, { comp: 'hull', part: 'hull', parent: hull, pos: V(2.91, 2.56, 0), rot: [0, Math.PI / 2, 0], edges: false });
+  const ws = k.mesh(new THREE.PlaneGeometry(2.0, 0.85), glass, { comp: 'hull', part: 'hull', parent: hull, pos: V(2.91, 2.56, 0), rot: [0, Math.PI / 2, 0], edges: false });
   ws.rotation.set(0, Math.PI / 2, 0); ws.rotateX(-0.36);
-  [1, -1].forEach(s => k.mesh(new THREE.PlaneGeometry(1.1, 0.55), glass, { comp: 'hull', part: 'hull', parent: hull, pos: V(2.1, 2.5, s * 1.2), rot: [0, s > 0 ? 0 : Math.PI, 0], edges: false }));
+  [1, -1].forEach(s => k.mesh(new THREE.PlaneGeometry(1.1, 0.55), glass, { comp: 'hull', part: 'hull', parent: hull, pos: V(2.1, 2.5, s * 1.215), rot: [0, s > 0 ? 0 : Math.PI, 0], edges: false }));
   k.mesh(k.box(4.6, 0.12, 2.4, 0.02), dark, { comp: 'hull', part: 'hull', parent: hull, pos: V(-1.15, 1.2, 0) });
   [1, -1].forEach(s => k.mesh(k.box(4.6, 0.55, 0.06, 0.02), paint, { comp: 'hull', part: 'hull', parent: hull, pos: V(-1.15, 1.52, s * 1.18) }));
   k.mesh(k.box(0.06, 0.55, 2.4, 0.02), paint, { comp: 'hull', part: 'hull', parent: hull, pos: V(-3.43, 1.52, 0) });
-  const cg = new THREE.CylinderGeometry(1.2, 1.2, 4.6, 28, 1, true, 0, Math.PI); cg.rotateZ(Math.PI / 2); cg.rotateX(Math.PI / 2); cg.rotateY(Math.PI / 2);
+  const cg = new THREE.CylinderGeometry(1.2, 1.2, 4.6, 28, 1, true, 0, Math.PI); cg.rotateZ(Math.PI / 2);
   const cover = k.mesh(cg, canvas, { comp: 'hull', part: 'hull', parent: hull, pos: V(-1.15, 1.78, 0) });
   cover.scale.set(1, 0.85, 1);
   for (let i = 0; i < 5; i++) k.mesh(new THREE.TorusGeometry(1.21, 0.025, 6, 28, Math.PI).rotateY(Math.PI / 2), dark, { comp: 'hull', part: 'hull', parent: hull, pos: V(-3.3 + i * 1.07, 1.78, 0), edges: false }).scale.set(1, 0.85, 1);
