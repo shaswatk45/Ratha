@@ -12,6 +12,10 @@ RATHA is one connected platform: a **C# (ASP.NET Core) backend**, a **Unity desk
 
 ## Quick start
 
+**Double-click `start.bat`.** It checks the tools, installs and builds what is missing, then opens the C# backend, its status page and the Unity app. Press **F5** in the Unity app for the guided demo (Space for each scene).
+
+By hand, with the Node server:
+
 ```powershell
 npm install
 npm run train      # optional: the trained model ships in public/models, this retrains it (~1–2 min)
@@ -40,7 +44,7 @@ Open **http://localhost:5173/backend** for a live status page of the C# server: 
 
 `backend/run.ps1` uses an installed .NET 8+ SDK, or the one that ships inside Unity 6, so nothing extra has to be downloaded. The first run may bring up a Windows Firewall prompt for `dotnet.exe`; allow it on *Private* networks so the phone can connect.
 
-The C# backend and the Node server are interchangeable: same REST and WebSocket API, same data file, same trained model (`public/models/pdm.json`). Run one at a time. The only difference is the copilot: the C# backend does not call Claude, so the web app falls back to its offline answers.
+The C# backend and the Node server are interchangeable: same REST and WebSocket API, same data file, same trained model (`public/models/pdm.json`). Run one at a time. Only the C# backend has `/api/ask`, `/api/diagnose` and `/api/vehicles/{id}/whatif`, which the Unity app uses.
 
 | Project | Contents |
 |---|---|
@@ -54,8 +58,9 @@ The C# backend and the Node server are interchangeable: same REST and WebSocket 
 |---|---|
 | ![Fleet page](unity/Screenshots/fleet.jpg) | ![Digital twin page](unity/Screenshots/twin.jpg) |
 | ![Diagnosis page](unity/Screenshots/diagnose.jpg) | ![Maintenance bay](unity/Screenshots/bay.jpg) |
+| ![Presenter mode](unity/Screenshots/presenter.jpg) | ![What-if on a sensor](unity/Screenshots/whatif.jpg) |
 
-Needs Unity 6 (6000.6.10f1) with Windows build support. No Asset Store or package downloads are used.
+Needs Unity 6 (6000.6.10f1) with Windows build support. No Asset Store content or audio files are used: models are generated from code, and sounds are computed at start-up.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File unity/build.ps1
@@ -66,18 +71,23 @@ A ready-to-run build is on the [Releases page](https://github.com/shaswatk45/Rat
 | Page | What it does |
 |---|---|
 | **Fleet** | All 12 vehicles in 3D with live status, readiness, alert log and simulation speed |
-| **Digital twin** | Health heat-map, x-ray, exploded view, clickable components, fault probabilities, evidence, RUL chart, fault injection |
+| **Digital twin** | Health heat-map, x-ray, exploded view, clickable components, fault probabilities, evidence, RUL chart, fault injection. *Sensors* tab: live chart per sensor and a **what-if** slider that re-runs the AI. *Ask + phone* tab: questions in plain words, send the vehicle to phone AR or the phone VR headset, live vibration from the phone |
 | **Diagnose** | Crew complaint in plain words, most useful question, best next tests, work order |
 | **Maintenance bay** | First-person workshop. Do any of the 10 procedures by clicking the parts, guided or assessed; finishing the right one repairs the vehicle. *Headset view* draws both eyes side by side and selects by gaze |
+
+**Presenter mode** (F5, or start with `-present`): a seven-scene story on the live backend. A fault develops, the AI finds and explains it, the crew's words confirm it, the vehicle is repaired and readiness recovers. Space or a clicker's Page Down goes on, Esc stops.
+
+**In the Unity editor**: a vehicle is shown in the Scene view and Hierarchy without pressing Play, grouped by assembly (*RATHA > Preview* changes it). Select a part to see what it is in the Inspector. *RATHA > Live data* opens a window with live health, sensors and AI diagnosis from the backend.
 
 Graphics are set from the graphics card: a dedicated GPU gets the high setting (8× anti-aliasing, 4 shadow cascades, frame rate matched to the screen); `-quality high|standard` overrides it. `RATHA.exe -tour <folder>` runs the self-test: it saves a screenshot of every page, works through a procedure with pointer clicks and checks that every part of every procedure can be clicked on each vehicle type.
 
 ### Optional: LLM copilot
 
-The Maintenance Copilot (`/` key) works offline. It uses BM25 retrieval over the technical manual plus live fleet data. If the server has Anthropic credentials, it also writes grounded answers with Claude:
+The web app's Maintenance Copilot (`/` key) and the Unity app's *Ask RATHA* work offline: they answer from the technical manual and the live fleet data. If the server (C# or Node) has Anthropic credentials, Claude writes the answers from the same facts:
 
 ```powershell
-ant auth login   # or set ANTHROPIC_API_KEY
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+$env:RATHA_LLM = "1"   # only needed with `ant auth login`; set it in the window that starts the backend
 ```
 
 > If Claude Code warns that its own `/login` is expiring or has ended, run `/login` there before going on.
@@ -97,11 +107,19 @@ ant auth login   # or set ANTHROPIC_API_KEY
 | 06 | **Fault-Finding Drill** | A hidden fault and a crew complaint. Every test costs time. You are scored against the AI-optimal path |
 | 07 | **AR Field Mode** (phone) | **WebXR** hit-test placement (tabletop 1:12 or full 1:1), **ArUco marker** tracking with pose, the **camera defect inspector** (corrosion / coolant / oil), and a 3D fallback. Follows instructor casts |
 | — | **Marker sheet** | Printable ArUco markers 0–3 for Marker AR |
-| 08 | **VR Maintenance Bay** | Hangar with 3 bays bound to the worst live vehicles. Runs as **WebXR headset** (controllers, teleport), **Cardboard** (phone stereo, gaze-dwell) or **desktop** (WASD + mouse). Includes a fault drill |
+| 08 | **VR Maintenance Bay** | Hangar with 3 bays bound to the worst live vehicles. Runs as **WebXR headset** (controllers, teleport), **phone headset** (Cardboard, VR Box: see below) or **desktop** (WASD + mouse). Includes a fault drill |
 | 09 | **Vibration Lab** | Live **FFT** from the phone accelerometer, the laptop mic or a simulated engine: waterfall, condition indicators, a learned-baseline **novelty detector** and band-energy z-scores |
 | — | **Sensor** (phone) | Turns the phone into a vibration sensor. Place it on a running engine or machine |
 | 10 | **Instructor Console** | Connected devices, cast to AR, broadcast, sim speed, **inject faults**, ground truth vs AI table, live trainee progress, results CSV, defect gallery |
 | 11 | **Model Lab** | Model cards, confusion matrix, per-class F1, loss curves, permutation importance, anomaly histograms, RUL traces, a **what-if simulator**, and **retrain in the browser** (Web Worker) |
+
+### VR with a phone in a headset
+
+Works with any viewer you slide a phone into (Cardboard, VR Box). On the phone, open the HTTPS address and choose **VR Maintenance Bay > Phone headset**, or press *Send to phone VR headset* in the Unity app.
+
+1. Turn the phone sideways and look through the headset. If you see two crosses, move **Lens spacing** until they become one. The phone remembers it.
+2. Press **Start** and put the phone in within 5 seconds.
+3. Look at a **part** for a second to inspect it, at an **orange ring** on the floor to walk there, and **down** for the menu (explode, x-ray, fault drill, exit). A headset button, Bluetooth remote or gamepad acts at once; hold the button to walk.
 
 Global features: command palette (`Ctrl+K`), voice commands (`V`), narration, copilot (`/`), night theme, and phone pairing by QR.
 
@@ -130,7 +148,7 @@ Shipped model metrics (held-out *units*, not just held-out windows) are in `ml/r
 5. **Procedure**, Practice mode: pick parts on the model; then open the same step in phone AR.
 6. **Phone**: Marker AR on a printed marker, then the defect inspector on something rusty. The capture appears in the instructor gallery.
 7. **Vibration Lab**: phone as sensor on a running fan or engine; learn the baseline, then disturb it and watch the novelty alarm.
-8. **VR Bay** (desktop or Cardboard): walk to a bay and run the fault drill.
+8. **VR Bay** (desktop, or the phone in a headset): walk to a bay and run the fault drill.
 9. **Model Lab**: what-if simulator, then retrain live in the browser.
 
 ## Project layout

@@ -16,6 +16,7 @@ namespace Ratha
         private IEnumerator Tour(string folder)
         {
             Directory.CreateDirectory(folder);
+            AudioListener.volume = 0;   // runs unattended
             var report = new System.Text.StringBuilder();
             int failures = 0;
             void Check(bool ok, string what) { if (!ok) failures++; report.AppendLine((ok ? "PASS  " : "FAIL  ") + what); }
@@ -37,6 +38,42 @@ namespace Ratha
             yield return Shot("02-twin", 2.5f);
             twin.Toggle("xray"); twin.Toggle("explode");
             yield return Shot("03-twin-exploded", 3);
+            twin.Toggle("xray"); twin.Toggle("explode");
+
+            // copilot, what-if and phone link
+            twin.ShowTab(2);
+            yield return Wait(twin.Tools.Ask("Why is it failing?"));
+            Check(twin.Tools.Answer.Contains(Vehicle["name"].Str) || twin.Tools.Answer.Length > 40, "copilot answers about the vehicle: " + twin.Tools.Answer);
+            yield return Shot("10-twin-ask", 0.5f);
+            VehicleId = "A01";
+            Go("twin");
+            twin.ShowTab(1);
+            yield return new WaitForSeconds(1.5f);
+            yield return Wait(twin.Tools.Imagine(8));
+            Check(twin.Tools.Imagined != "NOM", "what-if: a worn sensor makes the AI name a fault (" + twin.Tools.Imagined + ")");
+            yield return Shot("10-twin-whatif", 1);
+            twin.ShowTab(0);
+            VehicleId = "B01";
+
+            // presenter mode, pressing Space through every scene
+            StartStory();
+            for (int i = 0; i < StoryLength; i++)
+            {
+                while (_changing || !Presenting) yield return null;
+                if (_page == dx)
+                {
+                    for (float t = 0; !dx.Answered && t < 8; t += Time.deltaTime) yield return null;
+                    Check(dx.Answered, "story: the diagnosis is on screen");
+                }
+                yield return Shot("11-story-" + (i + 1), _page == bay ? 7 : 2.5f);
+                var v = Backend.Fleet["vehicles"].Items.First(x => x["id"].Str == StoryVehicle);
+                if (i == 0) Check(v["status"].Str == "FMC", "story starts with a healthy vehicle");
+                if (i == 1) Check(v["status"].Str != "FMC" && v["top"].Str == StoryFault, "story: the AI finds the planted fault");
+                if (i == StoryLength - 1) Check(v["status"].Str == "FMC", "story ends with the vehicle back in service");
+                NextScene();
+            }
+            Check(!Presenting, "story ends after the last scene");
+            VehicleId = "B01";
             Go("diagnose");
             dx.Ask("Engine is overheating and there is a sweet smell, no black smoke");
             yield return Shot("04-diagnose", 2.5f);
@@ -94,6 +131,12 @@ namespace Ratha
             report.AppendLine(failures == 0 ? "ALL PASS" : failures + " FAILED");
             File.WriteAllText(Path.Combine(folder, "report.txt"), report.ToString());
             Application.Quit(failures == 0 ? 0 : 1);
+        }
+
+        private static IEnumerator Wait(System.Threading.Tasks.Task task)
+        {
+            while (!task.IsCompleted) yield return null;
+            if (task.Exception != null) Debug.LogException(task.Exception);
         }
 
         /// <summary>Lets moved parts and the camera reach their places.</summary>

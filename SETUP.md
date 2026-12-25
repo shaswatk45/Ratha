@@ -17,6 +17,21 @@ Three parts work together:
 | [.NET SDK](https://dotnet.microsoft.com/download/dotnet/8.0) | 8 or newer | the backend (not needed if Unity 6 is installed: the backend uses the .NET inside Unity) |
 | [Unity Hub](https://unity.com/download) + Unity **6000.6.10f1** (any Unity 6 works) with **Windows Build Support (Mono)** | | only to change or rebuild the Unity app |
 
+## Quickest way
+
+After installing Git, Node.js and the .NET SDK (step 1):
+
+```powershell
+git clone https://github.com/shaswatk45/Ratha.git
+cd Ratha
+```
+
+Download `RATHA-Unity-Windows.zip` from the [Releases page](https://github.com/shaswatk45/Ratha/releases/latest) and unzip it into a folder named `RATHA-Unity-Windows` inside `Ratha`. Then double-click **`start.bat`**. The first start needs internet and takes a few minutes; later starts take seconds and work offline. **Do one full start the day before the demo.**
+
+Press **F5** in the Unity app for the guided demo, then Space for each scene.
+
+The rest of this page does the same by hand.
+
 ## 2. Get the code and start the backend
 
 Use a folder **outside OneDrive** (for example `C:\dev`).
@@ -43,7 +58,7 @@ powershell -ExecutionPolicy Bypass -File unity\build.ps1
 & "$env:USERPROFILE\RathaUnity\Build\RATHA.exe"
 ```
 
-**Or work in the Unity editor:** in Unity Hub choose *Add → Add project from disk*, pick the `unity` folder, open it and open `Assets/Main.unity`. Press Play, with the backend running. The menu *RATHA → Build Windows app* makes the exe.
+**Or work in the Unity editor:** in Unity Hub choose *Add → Add project from disk*, pick the `unity` folder and open it. A vehicle appears in the Scene view, with every part in the Hierarchy (*RATHA → Preview* changes the vehicle). *RATHA → Live data* shows live AI results from the backend in an editor window. Press Play to run the app, with the backend running. The menu *RATHA → Build Windows app* makes the exe.
 
 ### Options
 
@@ -51,6 +66,7 @@ powershell -ExecutionPolicy Bypass -File unity\build.ps1
 |---|---|
 | `-server http://192.168.1.20:5173` | backend on another computer (default `http://localhost:5173`) |
 | `-quality high` / `-quality standard` | graphics level. By default a dedicated graphics card gets **high**: 8× anti-aliasing, 4-cascade shadows, and the frame rate matched to the screen (144 Hz panels included) |
+| `-present` | start in presenter mode (also F5) |
 | `-screen-fullscreen 1` | full screen |
 | `-tour C:\temp\check` | self-test: screenshots of every page, clicks through a procedure, checks every part can be clicked; writes `report.txt` and exits with code 0 when all pass |
 
@@ -66,6 +82,8 @@ npm run backend:test   # C# AI and simulator against the JavaScript version: 8,3
 ## Phone (Android, AR)
 
 The phone uses the web app over **https://\<laptop-ip\>:5443** (shown by the backend and on its status page). Accept the certificate warning once. WebXR needs Chrome and Google Play Services for AR.
+
+**VR headset for a phone** (Cardboard, VR Box): open the same address on the phone, *VR Maintenance Bay → Phone headset*. Adjust *Lens spacing* once until the two crosses become one, press *Start*, put the phone in. Look at parts to inspect them, at orange rings to walk, and down for the menu.
 
 ## Common problems
 

@@ -124,6 +124,15 @@ public sealed class PdmEngine
         return (x, meanZ);
     }
 
+    /// <summary>The same window with one sensor moved by `sd` standard deviations: "what would the AI say if…".</summary>
+    public (List<Sample> Window, double Delta) Shift(IEnumerable<Sample> win, string sensor, double sd)
+    {
+        int i = Array.IndexOf(Physics.HealthSensors, sensor);
+        if (i < 0) throw new ArgumentException("unknown sensor " + sensor);
+        var delta = sd * _sd[i];
+        return (win.Select(s => { var h = (double[])s.Health.Clone(); h[i] += delta; return s with { Health = h }; }).ToList(), delta);
+    }
+
     // ---------- models ----------
     /// <summary>Squared Mahalanobis distance of the mean residual from healthy behaviour, split per sensor.</summary>
     private AnomalyResult DetectAnomaly(double[] meanZ)

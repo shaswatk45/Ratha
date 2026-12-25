@@ -16,3 +16,5 @@ obj/
 /unity/Build/
 /unity/*.csproj
 /unity/*.sln*
+/RATHA-Unity-Windows/
+/RATHA-Unity-Windows.zip

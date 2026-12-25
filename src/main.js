@@ -79,8 +79,8 @@ on('alert', a => {
 on('message', m => { toast({ title: `Instructor · ${m.from}`, body: esc(m.text), level: 'signal', timeout: 12000 }); speak(`Message from instructor. ${m.text}`); });
 on('cast', m => {
   const p = m.payload || {};
-  const label = p.proc ? 'Open procedure' : 'Open in AR';
-  const target = p.proc ? `procedure/${p.proc}${p.step != null ? '?step=' + p.step : ''}` : `ar?vehicle=${p.vehicle || ''}&comp=${p.comp || ''}`;
+  const label = p.proc ? 'Open procedure' : p.view === 'vr' ? 'Open in VR' : 'Open in AR';
+  const target = p.view === 'vr' ? `vr?vehicle=${p.vehicle || ''}` : p.proc ? `procedure/${p.proc}${p.step != null ? '?step=' + p.step : ''}` : `ar?vehicle=${p.vehicle || ''}&comp=${p.comp || ''}`;
   if (p.auto && currentRoute()?.path === 'ar') return;   // AR page follows casts itself
   toast({ title: `Cast from ${m.fromName}`, body: esc(p.label || 'Content shared to this device'), level: 'signal', timeout: 15000, action: { label, run: () => go(target) } });
 });

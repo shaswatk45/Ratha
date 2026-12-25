@@ -18,6 +18,7 @@ var store = new Store(Path.Combine(data, "db.json"));
 var hub = new Hub();
 var fleet = new Fleet(catalog, engine, alert => hub.Broadcast(new { type = "alert", alert }));
 var gate = new object();   // guards `fleet`
+var copilot = new Copilot(catalog, Path.Combine(root, "public", "models", "kb.json"));
 
 var lan = Network.LanAddresses();
 var certificate = Network.Certificate(Path.Combine(data, "cert.json"), [.. lan.Select(a => a.Address)]);
@@ -61,7 +62,7 @@ Serve("", dist);
 app.MapGet("/api/info", () => new
 {
     name = "RATHA", version = "1.1.0", backend = "C# / ASP.NET Core " + Environment.Version, lan, httpPort, httpsPort, phoneUrl,
-    model = engine.Bundle.Metrics, trainedAt = engine.Bundle.TrainedAt, copilotLLM = false,
+    model = engine.Bundle.Metrics, trainedAt = engine.Bundle.TrainedAt, copilotLLM = Copilot.Enabled,
 });
 app.MapGet("/api/fleet", () => { lock (gate) return fleet.Snapshot(); });
 app.MapGet("/api/alerts", () => { lock (gate) return fleet.Alerts.ToArray(); });
@@ -114,6 +115,10 @@ app.MapPost("/api/vehicles/{id}/repair", (string id, RepairRequest r) =>
     lock (gate) ok = fleet.Repair(id, r.Fault);
     store.CloseWorkOrders(id, r.Fault);
     return new { ok };
+});
+app.MapPost("/api/vehicles/{id}/whatif", (string id, WhatIfRequest r) =>
+{
+    lock (gate) return fleet.Imagine(id, r.Sensor ?? "", Math.Clamp(r.Shift, -20, 20)) is { } w ? Results.Json(w, Json.Options) : Results.NotFound(new { error = "unknown vehicle or sensor" });
 });
 app.MapPost("/api/sim", (SimRequest r) =>
 {
@@ -186,8 +191,25 @@ app.MapPost("/api/results", (JsonObject body) =>
     return result;
 });
 
-// The web app answers from the local manual when no language model is configured.
-app.MapPost("/api/copilot", () => Results.Json(new { error = "LLM copilot not configured" }, statusCode: 503));
+// ---------- REST: copilot ----------
+// Web app: it finds the manual passages itself and answers from them when Claude is not available (503).
+app.MapPost("/api/copilot", async (CopilotRequest r, CancellationToken stop) =>
+{
+    if (string.IsNullOrWhiteSpace(r.Q)) return Results.BadRequest(new { error = "missing question" });
+    var docs = string.Join("\n\n", (r.Passages ?? []).Take(8).Select((p, i) => $"[{i + 1}] {p.Title} ({p.Ref})\n{p.Text}"));
+    var context = r.Context is { ValueKind: JsonValueKind.Object } c ? c.GetRawText() : "";
+    var answer = await copilot.AskClaude(r.Q, $"Manual passages:\n\n{docs}\n\nCurrent context: {(context.Length > 800 ? context[..800] : context)}", stop);
+    return answer == null ? Results.Json(new { error = "LLM copilot not configured" }, statusCode: 503) : Results.Json(answer, Json.Options);
+});
+// Unity app: always answers, from the live state of the vehicle.
+app.MapPost("/api/ask", async (AskRequest r, CancellationToken stop) =>
+{
+    if (string.IsNullOrWhiteSpace(r.Q)) return Results.BadRequest(new { error = "missing question" });
+    FleetSnapshot now; VehicleDetail? v;
+    lock (gate) { now = fleet.Snapshot(); v = fleet.Detail(r.Vehicle ?? now.Vehicles[0].Id, 1); }
+    if (v == null) return Results.NotFound(new { error = "unknown vehicle" });
+    return Results.Json(await copilot.AskClaude(r.Q, copilot.Facts(now, v), stop) ?? copilot.Compose(r.Q, now, v), Json.Options);
+});
 app.Map("/api/{**rest}", () => Results.NotFound(new { error = "unknown endpoint" }));
 
 // ---------- WebSocket ----------
@@ -206,6 +228,11 @@ app.MapFallback(() => File.Exists(Path.Combine(dist, "index.html"))
 
 // ---------- run ----------
 await app.StartAsync();
+// .NET compiles each method on first use; doing that now keeps the first click of a demo fast
+lock (gate) { fleet.Detail(fleet.Snapshot().Vehicles[0].Id); fleet.Imagine(fleet.Snapshot().Vehicles[0].Id, Physics.HealthSensors[0], 1); }
+var warm = new Diagnoser(catalog, null);
+foreach (var s in Diagnoser.ParseSymptoms(catalog, "engine is overheating, no smoke")) warm.Observe(s.Id, s.Present);
+JsonSerializer.Serialize(new { ranked = warm.Ranked(), tests = warm.RankTests(), question = warm.BestQuestion() }, Json.Options);
 Console.WriteLine($"""
 
       RATHA backend - C# / ASP.NET Core {Environment.Version}
@@ -243,6 +270,10 @@ static string FindRoot()
     throw new FileNotFoundException("public/models/pdm.json not found above " + AppContext.BaseDirectory + ". Run `npm run train` first.");
 }
 
+record WhatIfRequest(string? Sensor, double Shift);
+record AskRequest(string? Q, string? Vehicle);
+record Passage(string? Title, string? Ref, string? Text);
+record CopilotRequest(string? Q, Passage[]? Passages, JsonElement? Context);
 record InjectRequest(string? Fault, double? D, double? Rate);
 record RepairRequest(string? Fault);
 record SimRequest(double? Speed, bool? RandomFaults);

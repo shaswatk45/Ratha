@@ -48,6 +48,9 @@ namespace Ratha
 
         public override void FleetChanged() { if (!View) Restart(); }
 
+        /// <summary>True once the ranked faults are on screen.</summary>
+        public bool Answered => _results.childCount > 1;
+
         public void Ask(string complaint) { _complaint.value = complaint; Load(); }
 
         private void Answer(string id, bool yes) { _evidence[id] = yes; Load(); }
@@ -55,6 +58,7 @@ namespace Ratha
         private void Load() => Run(async () =>
         {
             var id = App.VehicleId;
+            if (_results.childCount == 0) _results.Add(Ui.Text("Analysing…", "dim"));
             var evidence = "{" + string.Join(",", _evidence.Select(e => $"\"{e.Key}\":{(e.Value ? "true" : "false")}")) + "}";
             var d = await Backend.Post("/api/diagnose", Node.Obj("vehicle", id, "complaint", _complaint.value, "evidence", new Node.Raw(evidence)));
             if (id == App.VehicleId) Render(d);

@@ -99,6 +99,8 @@
 /* ---------- diagnosis ---------- */
 .field { margin: 0; }
 .field > .unity-text-field__input { min-height: 54px; background-color: #FFFFFF; border-width: 1px; border-color: #7A7B68; border-radius: 0; color: #1E2117; white-space: normal; padding: 6px; font-size: 14px; -unity-text-align: upper-left; }
+.field .unity-text-element { color: #1E2117; }
+.tabs { margin-bottom: 8px; }
 .test { padding-bottom: 5px; margin-bottom: 5px; border-bottom-width: 1px; border-bottom-color: #D3CAB0; }
 
 /* ---------- maintenance bay ---------- */
@@ -119,3 +121,21 @@
 .board-sub { -unity-font-definition: resource("Fonts/IBMPlexMono-Medium"); font-size: 30px; color: #B43C0C; margin: 8px 0; white-space: normal; }
 .board-text { font-size: 46px; white-space: normal; }
 .board-warn { font-size: 32px; white-space: normal; color: #B8352A; margin-top: 16px; }
+
+/* ---------- tools under the twin ---------- */
+.shift { margin: 2px 0 4px 0; }
+.shift .unity-base-slider__tracker { background-color: #D3CAB0; border-width: 0; height: 4px; margin-top: -2px; }
+.shift .unity-base-slider__dragger { background-color: #E8571B; border-width: 0; border-radius: 0; width: 12px; height: 18px; margin-top: -9px; }
+.field.one-line > .unity-text-field__input { min-height: 30px; white-space: nowrap; }
+.ends { flex-direction: row; justify-content: space-between; margin-bottom: 6px; }
+.answer { font-size: 14px; margin-top: 4px; }
+
+/* ---------- presenter ---------- */
+.btn.rail-tool { margin: 0 12px 8px 12px; background-color: rgba(0, 0, 0, 0); color: #E6DEC6; border-color: #6B7350; font-size: 14px; }
+.btn.rail-tool:hover { background-color: #3A4423; }
+.caption { position: absolute; left: 24px; right: 24px; bottom: 64px; background-color: rgba(30, 33, 23, 0.95); border-left-width: 6px; border-left-color: #E8571B; padding: 12px 20px 16px 20px; }
+.caption-head { flex-direction: row; align-items: center; }
+.caption-count { -unity-font-definition: resource("Fonts/IBMPlexMono-Medium"); font-size: 14px; color: #E8571B; margin-right: 14px; }
+.caption-title { -unity-font-definition: resource("Fonts/BigShouldersStencil-Black"); font-size: 30px; color: #EDE6D3; }
+.caption-hint { -unity-font-definition: resource("Fonts/IBMPlexMono-Medium"); font-size: 12px; color: #A6A488; }
+.caption-text { font-size: 21px; color: #EDE6D3; white-space: normal; margin-top: 4px; }

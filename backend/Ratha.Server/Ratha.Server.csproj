@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup>
+    <PackageReference Include="Anthropic" Version="13.25.0" />
     <ProjectReference Include="../Ratha.Core/Ratha.Core.csproj" />
   </ItemGroup>
 </Project>

@@ -75,6 +75,8 @@ namespace Ratha
     /// <summary>
     /// Entry point. The whole app is built from code, so any scene works. Command line:
     ///   -server http://host:port   backend address (default http://localhost:5173)
+    ///   -quality high|standard     graphics level (default: chosen from the graphics card)
+    ///   -present                   start in presenter mode (Presenter.cs)
     ///   -tour folder               self-test: opens every page, saves screenshots, checks clicking, then quits (Tour.cs)
     /// </summary>
     public sealed partial class App : MonoBehaviour
@@ -123,6 +125,8 @@ namespace Ratha
             BuildShell();
             Rig = new GameObject("Rig").AddComponent<Rig>();
             Rig.Init(_stage, Paper);
+            Sound.Init(Rig.gameObject);
+            Sound.Attach(_root);
             Rig.Clicked += ray => _page?.Clicked(ray);
 
             _pages["fleet"] = new FleetPage(this);
@@ -131,18 +135,29 @@ namespace Ratha
             _pages["bay"] = new BayPage(this);
             foreach (var (id, page) in _pages.Select(p => (p.Key, p.Value))) _rail.Add(RailButton(id, page.Title, _rail.childCount));
 
+            BuildPresenter();
+
             Backend.FleetChanged += OnFleet;
+            Backend.AlertRaised += OnAlert;
             Backend.AlertsChanged += OnAlerts;
             Backend.OnlineChanged += OnOnline;
             Backend.Start(Argument("-server") ?? "http://localhost:5173");
             Go("fleet");
             OnOnline();
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-present") >= 0) StartCoroutine(PresentWhenOnline());
             if (Argument("-tour") is string folder) StartCoroutine(Tour(folder));
+        }
+
+        private System.Collections.IEnumerator PresentWhenOnline()
+        {
+            while (Vehicle == null) yield return null;
+            StartStory();
         }
 
         private void OnDestroy()
         {
             Backend.FleetChanged -= OnFleet;
+            Backend.AlertRaised -= OnAlert;
             Backend.AlertsChanged -= OnAlerts;
             Backend.OnlineChanged -= OnOnline;
             Backend.Stop();
@@ -267,7 +282,10 @@ namespace Ratha
             var f = Backend.Fleet;
             _clock.text = $"SIM +{f["simHours"].Num:0.0} h  ·  READINESS {Ui.Pct(f["readiness"].Num)}";
             _page?.FleetChanged();
+            RenderCaption();
         }
+
+        private static void OnAlert(Node alert) { if (alert["level"].Str != "info") Sound.Alarm(); }
 
         private void OnAlerts() => _page?.AlertsChanged();
 
@@ -281,6 +299,8 @@ namespace Ratha
 
         private void Update()
         {
+            PresenterKeys();
+            if (_page is not TwinPage) Sound.Engine(null);
             _page?.RunWaiting();
             _page?.Tick();
             // a line every 5 s in Player.log, to see how smoothly each page runs

@@ -33,6 +33,7 @@ namespace Ratha
             Left = NewCamera("Camera", background);
             _right = NewCamera("Right eye", background);
             _right.enabled = false;
+            gameObject.AddComponent<AudioListener>();
             stage.RegisterCallback<PointerDownEvent>(e => { if (e.button != 0) return; _down = e.localPosition; _dragging = true; stage.CapturePointer(e.pointerId); });
             stage.RegisterCallback<PointerCaptureOutEvent>(_ => _dragging = false);
             stage.RegisterCallback<PointerMoveEvent>(e => { if (_dragging) Turn(e.deltaPosition); });
@@ -63,7 +64,10 @@ namespace Ratha
             SetStereo(false);
             _target = target; _dist = dist; _yaw = yaw; _pitch = pitch;
             Left.fieldOfView = 32;
-            if (jump) Snap();
+            if (!jump) return;
+            Snap();
+            // arrive with a short glide instead of a hard cut
+            _yawNow -= 22; _distNow *= 1.3f;
         }
 
         /// <summary>First-person mode, kept inside `area` (metres, x and z).</summary>

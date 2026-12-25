@@ -18,6 +18,9 @@ public sealed record VehicleDetail(
     VehicleSummary Summary, Assessment Assessment, Dictionary<string, double>[] History, HistoryPoint[] HiHistory,
     JsonElement TypeInfo, Dictionary<string, double> Damage);
 
+/// <summary>A vehicle's assessment with one sensor moved by Delta (in the sensor's unit) to Value.</summary>
+public sealed record WhatIf(string Sensor, double Value, double Delta, Assessment Assessment);
+
 public sealed record FleetSnapshot(long T, double SimHours, double Speed, bool RandomFaults, Dictionary<string, int> Counts, double Readiness, VehicleSummary[] Vehicles);
 
 /// <summary>
@@ -203,6 +206,14 @@ public sealed class Fleet
     {
         for (int k = v.Buffer.Count - Sim.Window; k < v.Buffer.Count; k++)
             v.Buffer[k] = Physics.ReadSensors(Physics.SampleCondition(v.Rng, v.Info.Mix, v.Info.Climate, SimHours), v.DamageLevels, v.Rng);
+    }
+
+    /// <summary>Assesses a vehicle as if one sensor read differently. Changes nothing in the fleet.</summary>
+    public WhatIf? Imagine(string id, string sensor, double sd)
+    {
+        if (Find(id) is not { } v || !Physics.HealthSensors.Contains(sensor)) return null;
+        var (win, delta) = _engine.Shift(Tail(v.Buffer, Sim.Window), sensor, sd);
+        return new WhatIf(sensor, win[^1].ToDictionary()[sensor], delta, _engine.Assess(win));
     }
 
     // ---------- views ----------

@@ -226,6 +226,7 @@ namespace Ratha
             if (piece.Part == Step["part"].Str) { PerformStep(); return; }
             _errors++;
             _missed = true;
+            Sound.Bad();
             App.Toast(_assess ? "Not that part. Read the step again." : $"That is the {Kb.PartName(piece.Part)}. Look for the {Kb.PartName(Step["part"].Str)}.");
             Render();
         }
@@ -234,6 +235,7 @@ namespace Ratha
         public void PerformStep()
         {
             var s = Step;
+            Sound.Click();
             if (!s["anim"].IsNull)
             {
                 var dir = s["anim"]["dir"];
@@ -252,16 +254,24 @@ namespace Ratha
             View.ResetParts();
             var repaired = _proc["faults"].Items.Select(f => f.Str).Contains(App.Vehicle["top"].Str);
             int seconds = Mathf.RoundToInt(Time.time - _started);
-            Run(async () =>
+            Sound.Good();
+            Run(() =>
             {
-                await Backend.Post("/api/results", Node.Obj("kind", "procedure", "proc", _proc["id"].Str, "mode", _assess ? "assess" : "learn", "score", _assess ? (object)Score : null,
-                    "errors", _errors, "steps", Steps.Count, "seconds", seconds, "name", "Unity trainee", "role", "trainee"));
-                if (!repaired) return;
-                var fault = App.Vehicle["top"].Str;
-                await Backend.Post($"/api/vehicles/{App.VehicleId}/repair", Node.Obj("fault", fault));
-                await Backend.Refresh();
-                App.Toast($"{App.Vehicle["name"].Str} repaired and returned to service");
+                var work = Report(repaired, seconds);
+                App.Track(work);
+                return work;
             });
+        }
+
+        private async System.Threading.Tasks.Task Report(bool repaired, int seconds)
+        {
+            await Backend.Post("/api/results", Node.Obj("kind", "procedure", "proc", _proc["id"].Str, "mode", _assess ? "assess" : "learn", "score", _assess ? (object)Score : null,
+                "errors", _errors, "steps", Steps.Count, "seconds", seconds, "name", "Unity trainee", "role", "trainee"));
+            if (!repaired) return;
+            var fault = App.Vehicle["top"].Str;
+            await Backend.Post($"/api/vehicles/{App.VehicleId}/repair", Node.Obj("fault", fault));
+            await Backend.Refresh();
+            App.Toast($"{App.Vehicle["name"].Str} repaired and returned to service");
         }
 
         public void ToggleHeadset()

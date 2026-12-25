@@ -46,16 +46,21 @@ namespace Ratha
     public sealed class TwinPage : VehiclePage
     {
         private readonly Dictionary<string, bool> _on = new Dictionary<string, bool> { ["heat"] = true, ["xray"] = false, ["explode"] = false, ["callouts"] = true };
-        private readonly VisualElement _toolbar = Ui.Box("toolbar"), _content = Ui.Box("");
+        private readonly VisualElement _toolbar = Ui.Box("toolbar"), _content = Ui.Box(""), _head = Ui.Box(""), _tabBar = Ui.Box("tabs");
+        private int _tab;
         private readonly TrendChart _rul = new TrendChart(300, " h", Ui.Signal);
         private readonly Dictionary<string, VisualElement> _callouts = new Dictionary<string, VisualElement>();
         private Node _detail;
         private double _shownAt = -1;
         private string _selected;   // component picked in the 3D view
+        private Node _imagined;     // assessment of a "what if", shown on the model instead of the real one
+        public TwinTools Tools { get; }
 
         public TwinPage(App app) : base(app, "Digital twin", "Fig 2 · Component health")
         {
-            Panel.Add(_content);
+            Tools = new TwinTools(app, Run, a => { _imagined = a; Apply(); });
+            foreach (var e in new[] { _head, _tabBar, _content, Tools.Sensors, Tools.Talk }) Panel.Add(e);
+            ShowTab(0);
             Overlay.Add(_toolbar);
             int n = 0;
             foreach (var c in Kb.Root["components"].Items)
@@ -71,9 +76,32 @@ namespace Ratha
         {
             App.Rig.Orbit(new Vector3(0, 1.2f, 0), 17, 215, 22, jump: true);
             Changed();
+            Tools.Listen(true);
         }
 
-        private void Changed() { _detail = null; _selected = null; _content.Clear(); ShowVehicle(); Load(); }
+        protected override void Leave() => Tools.Listen(false);
+
+        private void Changed() { _detail = null; _selected = null; _content.Clear(); ShowVehicle(); Tools.Reset(); Load(); }
+
+        /// <summary>0 = AI assessment, 1 = sensors and what-if, 2 = ask and phone.</summary>
+        public void ShowTab(int tab)
+        {
+            _tab = tab;
+            _tabBar.Clear();
+            var names = new[] { "AI assessment", "Sensors", "Ask + phone" };
+            _tabBar.Add(Ui.Choice(names.Select((n, i) => (n, i == _tab, (Action)(() => ShowTab(i))))));
+            var pages = new[] { _content, Tools.Sensors, Tools.Talk };
+            for (int i = 0; i < pages.Length; i++) pages[i].style.display = i == tab ? DisplayStyle.Flex : DisplayStyle.None;
+        }
+
+        /// <summary>Opens the hull and points out one component, for the presenter.</summary>
+        public void Show(string comp)
+        {
+            _on["xray"] = true;
+            _selected = comp;
+            ShowTab(0);
+            Apply();
+        }
 
         protected override void ViewCreated() => Apply();
 
@@ -91,7 +119,7 @@ namespace Ratha
             var d = await Backend.Get($"/api/vehicles/{id}?n=240");
             if (id != App.VehicleId) return;   // the user moved on while this was loading
             _detail = d;
-            Refresh("detail", () => { Apply(); Render(); });
+            Refresh("detail", () => { Apply(); Render(); Tools.SetDetail(d); });
         });
 
         // ---------- 3D ----------
@@ -109,13 +137,18 @@ namespace Ratha
             View.Highlight(_selected);
         }
 
-        private float Health(string comp) => _detail["health"][comp].IsNull ? 1 : _detail["health"][comp].F;
+        private float Health(string comp)
+        {
+            var h = (_imagined ?? _detail)["health"][comp];
+            return h.IsNull ? 1 : h.F;
+        }
 
-        private void Select(string comp) { _selected = _selected == comp ? null : comp; Apply(); if (_detail != null) Render(); }
+        private void Select(string comp) { ShowTab(0); _selected = _selected == comp ? null : comp; Apply(); if (_detail != null) Render(); }
 
         public override void Tick()
         {
             App.Tip(App.Hovered() is VehicleView.Piece p && p.Comp != "hull" ? Kb.PartName(p.Part) : null);
+            Sound.Engine(App.Vehicle?["last"]["rpm"].F);
             foreach (var (id, e) in _callouts.Select(c => (c.Key, c.Value)))
             {
                 var at = View && _on["callouts"] ? App.Rig.ToStage(View.BoundsOf(id).center) : null;
@@ -136,7 +169,8 @@ namespace Ratha
         {
             var d = _detail; var a = d["assessment"]; var rul = d["rul"];
             _content.Clear();
-            _content.Add(Selector(Changed));
+            _head.Clear();
+            _head.Add(Selector(Changed));
 
             var state = Ui.Plate(_content, "AI assessment", $"{d["type"].Str} · {a["top"].Str}");
             state.Add(Ui.Box("line", Ui.Status(d["status"].Str), Ui.Text(Ui.StatusText(d["status"].Str), "strong")));

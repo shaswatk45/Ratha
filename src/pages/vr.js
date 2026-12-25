@@ -92,7 +92,7 @@ function drawInfo(p, info) {
   p.tex.needsUpdate = true;
 }
 
-export async function mount(page) {
+export async function mount(page, { query = {} } = {}) {
   page.innerHTML = `<div class="xr" data-root>
     <div class="xr-vp" data-vp></div>
     <div class="xr-top"><button class="btn icon sm" data-back>${icon('arrow-left', 'sm')}</button><span class="ttl">VR Maintenance Bay</span><span class="tag signal hidden" data-modetag></span><span class="sp"></span>
@@ -144,7 +144,9 @@ export async function mount(page) {
   [[-16.5, -7.6], [5.5, -7.6], [16.8, -7.6]].forEach(([x, z]) => { const ch = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.1, 0.7), chestMat); ch.position.set(x, 0.55, z); ch.castShadow = true; world.add(ch); });
 
   // vehicles + boards
+  const asked = FLEET.find(v => v.id === query.vehicle);   // sent from the laptop
   const pickFleet = type => {
+    if (asked?.type === type) return asked.id;
     const vs = (state.fleet?.vehicles || []).filter(v => v.type === type).sort((a, b) => a.hi - b.hi);
     return vs[0]?.id || FLEET.find(v => v.type === type).id;
   };
@@ -166,7 +168,7 @@ export async function mount(page) {
   info.mesh.visible = false; scene.add(info.mesh);
 
   // ---------- state ----------
-  const S = { mode: null, scenario: 'free', heat: true, selected: null, drill: null, focus: 1 };
+  const S = { mode: null, scenario: 'free', heat: true, selected: null, drill: null, focus: asked ? BAYS.findIndex(b => b.type === asked.type) : 1 };
   const fleetV = id => state.fleet?.vehicles.find(v => v.id === id);
   function refreshBoards() {
     bays.forEach(b => {
@@ -480,7 +482,7 @@ export async function mount(page) {
         n -= 1; cnt.textContent = n;
         if (n > 0) return;
         clearInterval(hs.countT); hs.unsync?.(); box.innerHTML = '';
-        hs.live = true; root.classList.add('hs-on'); recenter();
+        hs.live = true; root.classList.add('hs-on'); if (asked) walkTo(S.focus); else recenter();
         speak('You are in the maintenance bay. Look down for the menu. Look at an orange ring to walk.');
       }, 1000);
     };

@@ -22,6 +22,10 @@ namespace Ratha
         public static readonly List<Node> Alerts = new List<Node>();
 
         public static event Action FleetChanged, AlertsChanged, OnlineChanged;
+        /// <summary>One new alert, as it happens.</summary>
+        public static event Action<Node> AlertRaised;
+        /// <summary>A batch of accelerometer readings from a phone on the Sensor page (rate, samples).</summary>
+        public static event Action<Node> Motion;
 
         private static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
         private static ClientWebSocket _ws;
@@ -125,7 +129,9 @@ namespace Ratha
                     Alerts.Insert(0, m["alert"]);
                     if (Alerts.Count > 60) Alerts.RemoveAt(60);
                     AlertsChanged?.Invoke();
+                    AlertRaised?.Invoke(m["alert"]);
                     break;
+                case "motion": Motion?.Invoke(m); break;
             }
         }
 

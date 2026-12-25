@@ -54,6 +54,9 @@ namespace Ratha
             }
         }
 
+        /// <summary>Moves the camera to one vehicle in the yard.</summary>
+        public void LookAt(string id) { if (_slots.TryGetValue(id, out var s)) App.Rig.Orbit(s.Top + Vector3.down * 2, 24, 150, 22); }
+
         private void Inspect(string id) { App.VehicleId = id; App.Go("twin"); }
 
         public override void FleetChanged() => Refresh("fleet", ShowFleet);
