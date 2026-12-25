@@ -1,0 +1,46 @@
+// Stereo rendering for a phone inside a VR viewer (Cardboard, VR Box and similar).
+// Each eye's image is centred under its lens: `sep` is the distance between the two image centres
+// in CSS pixels. Headsets differ, so the user sets it once with a slider (saved on the phone).
+import * as THREE from 'three';
+
+// 63 mm (average lens spacing) at the 160 dpi CSS-pixel density of Android phones
+export const defaultSep = W => Math.round(Math.min(W / 2, 63 / 0.1588));
+
+export function createHeadsetRenderer(renderer) {
+  const eyes = [new THREE.PerspectiveCamera(), new THREE.PerspectiveCamera()];
+  eyes.forEach(e => (e.matrixWorldAutoUpdate = false));
+  const size = new THREE.Vector2(), shift = new THREE.Matrix4(), clear = new THREE.Color();
+  const cfg = { sep: null, fov: 80, ipd: 0.063 };
+
+  function layout() {
+    renderer.getSize(size);
+    const W = size.x, H = size.y;
+    const sep = THREE.MathUtils.clamp(cfg.sep ?? defaultSep(W), W * 0.25, W * 0.75);
+    return { W, H, sep, vw: Math.min(sep, W - sep) };   // viewports never overlap or leave the screen
+  }
+
+  function render(scene, camera) {
+    const { W, H, sep, vw } = layout();
+    camera.updateMatrixWorld();
+    const autoShadow = renderer.shadowMap.autoUpdate, alpha = renderer.getClearAlpha();
+    renderer.getClearColor(clear);
+    renderer.setScissorTest(true);
+    renderer.setScissor(0, 0, W, H); renderer.setViewport(0, 0, W, H);
+    renderer.setClearColor(0x000000, 1); renderer.clear();          // black outside the two lens areas
+    renderer.setClearColor(clear, alpha);
+    eyes.forEach((eye, i) => {
+      const s = i ? 1 : -1;
+      eye.fov = cfg.fov; eye.aspect = vw / H; eye.near = camera.near; eye.far = camera.far; eye.updateProjectionMatrix();
+      eye.matrixWorld.copy(camera.matrixWorld).multiply(shift.makeTranslation(s * cfg.ipd / 2, 0, 0));
+      eye.matrixWorldInverse.copy(eye.matrixWorld).invert();
+      const x = W / 2 + s * sep / 2 - vw / 2;
+      renderer.setViewport(x, 0, vw, H); renderer.setScissor(x, 0, vw, H);
+      if (i === 1) renderer.shadowMap.autoUpdate = false;              // both eyes share one shadow pass
+      renderer.render(scene, eye);
+    });
+    renderer.shadowMap.autoUpdate = autoShadow;
+    renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H);
+  }
+
+  return { render, cfg, layout };
+}

@@ -1,10 +1,10 @@
 // §08 VR Maintenance Bay — walk a 1:1 hangar with the whole fleet.
 //   • WebXR immersive-vr (headset): controller rays, select = inspect, select on floor = teleport
-//   • Cardboard (phone): stereo split-screen, head tracking from the gyroscope, gaze-dwell to select
+//   • Phone headset (Cardboard / VR Box): lens-aligned stereo, gyroscope head tracking, look-to-select,
+//     look at a floor ring to walk, look down for the menu; headset button, Bluetooth remote or gamepad act at once
 //   • Desktop: pointer-lock mouse-look + WASD walk, click to inspect
 // Scenario: free inspection, or the walk-around fault drill (no AI heat, crew complaint only).
 import * as THREE from 'three';
-import { StereoEffect } from 'three/addons/effects/StereoEffect.js';
 import { el, icon, esc, $, isPhone, healthHex } from '../core/dom.js';
 import { state, on } from '../core/state.js';
 import { go } from '../core/router.js';
@@ -16,6 +16,7 @@ import { FLEET, VEHICLE_TYPES, COMPONENTS, COMPONENT_BY_ID, FAULTS, FAULT_BY_ID 
 import { SYMPTOMS, PRIORS } from '../../shared/knowledge.js';
 import { DX_FAULTS, oracle } from '../../shared/diagnosis.js';
 import { recordAttempt } from '../features/training.js';
+import { createHeadsetRenderer, defaultSep } from '../xr/headset.js';
 
 const BAYS = [{ type: 'APC', x: -11 }, { type: 'MBT', x: 0 }, { type: 'TRK', x: 11 }];
 const EYE = 1.65;
@@ -200,6 +201,11 @@ export async function mount(page) {
     const camP = renderer.xr.isPresenting ? renderer.xr.getCamera().getWorldPosition(new THREE.Vector3()) : camera.position;
     const dir = camP.clone().sub(p).setY(0).normalize();
     info.mesh.position.copy(p).add(dir.multiplyScalar(0.9)).setY(Math.max(1.4, Math.min(2.4, p.y + 0.6)));
+    if (S.mode === 'cardboard') {
+      const look = p.clone().sub(camP).setY(0).normalize(), side = new THREE.Vector3().crossVectors(look, camera.up).normalize();
+      info.mesh.position.copy(camP).addScaledVector(look, 1.8).addScaledVector(side, 0.75).setY(EYE - 0.1);
+    }
+    info.mesh.scale.setScalar(S.mode === 'cardboard' ? 0.62 : 1);
     info.mesh.lookAt(camP.x, info.mesh.position.y, camP.z);
     info.mesh.visible = true;
     renderPanel(foot);
@@ -258,13 +264,13 @@ export async function mount(page) {
 
   // ---------- controls ----------
   const keys = new Set();
-  let yaw = 0, pitch = -0.08, locked = false, dwell = { obj: null, t: 0 }, cardboard = null, orient = null, touchMove = false;
+  let yaw = 0, pitch = -0.08, locked = false, cardboard = null, orient = null, touchMove = false;
   camera.rotation.order = 'YXZ';
   const center = new THREE.Vector2(0, 0), ray = new THREE.Raycaster();
   const centerHit = () => { ray.setFromCamera(center, camera); return ray.intersectObjects(allPickables(), false).find(h => h.object.visible && h.object.userData.pick !== false && h.object.userData.comp !== 'hull') || null; };
   const clampPos = p => { p.x = THREE.MathUtils.clamp(p.x, -21.5, 21.5); p.z = THREE.MathUtils.clamp(p.z, -7.5, 15.5); };
 
-  const onKey = e => { if (S.mode !== 'desktop' && S.mode !== 'cardboard') return; const k = e.key.toLowerCase(); if (e.type === 'keydown') { keys.add(k); if (k === 'e') toggle('explode'); if (k === 'x') toggle('xray'); if (k === 'h') toggle('heat'); } else keys.delete(k); };
+  const onKey = e => { if (S.mode !== 'desktop' && S.mode !== 'cardboard') return; const k = e.key.toLowerCase(); if (e.type === 'keydown') { keys.add(k); if (S.mode === 'cardboard' && (k === 'enter' || k === ' ')) { e.preventDefault(); hsActivate(); } if (k === 'e') toggle('explode'); if (k === 'x') toggle('xray'); if (k === 'h') toggle('heat'); } else keys.delete(k); };
   addEventListener('keydown', onKey); addEventListener('keyup', onKey);
   const onMouse = e => { if (!locked) return; yaw -= e.movementX * 0.0022; pitch = THREE.MathUtils.clamp(pitch - e.movementY * 0.0022, -1.4, 1.4); };
   document.addEventListener('mousemove', onMouse);
@@ -273,7 +279,7 @@ export async function mount(page) {
   let drag = null;
   renderer.domElement.addEventListener('pointerdown', e => {
     if (S.mode === 'desktop') { if (!locked && !isPhone()) renderer.domElement.requestPointerLock?.(); drag = { x: e.clientX, y: e.clientY, moved: false }; }
-    if (S.mode === 'cardboard') touchMove = true;
+    if (S.mode === 'cardboard' && hs.live) hs.down = performance.now();
   });
   renderer.domElement.addEventListener('pointermove', e => { if (drag && !locked) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true; yaw -= dx * 0.004; pitch = THREE.MathUtils.clamp(pitch - dy * 0.004, -1.4, 1.4); drag.x = e.clientX; drag.y = e.clientY; } });
   const onUp = e => {
@@ -281,6 +287,7 @@ export async function mount(page) {
       if (locked) select(centerHit());
       else if (!drag.moved) { const h = stage.pick(e); select(h && h.object.userData.comp !== 'hull' ? h : null); }
     }
+    if (S.mode === 'cardboard' && hs.down) { if (performance.now() - hs.down < 350) hsActivate(); hs.down = 0; }
     drag = null; touchMove = false;
   };
   addEventListener('pointerup', onUp);
@@ -307,18 +314,188 @@ export async function mount(page) {
       if (keys.has('s') || keys.has('arrowdown')) camera.position.addScaledVector(fwd, -sp);
       if (keys.has('a') || keys.has('arrowleft')) camera.position.addScaledVector(right, -sp);
       if (keys.has('d') || keys.has('arrowright')) camera.position.addScaledVector(right, sp);
-      camera.position.y = EYE; clampPos(camera.position);
-      if (S.mode === 'cardboard') {
-        const h = centerHit(), id = h?.object.uuid;
-        if (id && id === dwell.obj) { dwell.t += dt; if (dwell.t > 1.4 && S.selected?.comp !== h.object.userData.comp) { select(h); dwell.t = -2; } }
-        else dwell = { obj: id || null, t: 0 };
-        gaze.scale.setScalar(1 + Math.max(0, dwell.t) * 0.9); gaze.material.color.set(dwell.t > 0 ? 0xE8571B : 0xffffff);
+      if (S.mode === 'cardboard' && hs.pad) {
+        if (Math.abs(hs.pad.y) > 0.35) camera.position.addScaledVector(fwd, -hs.pad.y * 2.8 * dt);
+        if (Math.abs(hs.pad.x) > 0.35) camera.position.addScaledVector(right, hs.pad.x * 2.8 * dt);
       }
+      camera.position.y = EYE; clampPos(camera.position);
+      if (S.mode === 'cardboard') hsTick();
     }
     if (S.drill && !S.drill.done && S.mode !== 'xr') { const el2 = $('[data-panel] .mono', page); if (el2) el2.parentElement.querySelector('span').textContent = `JOB CARD · OPEN · ${Math.round((performance.now() - S.drill.t0) / 1000)} s`; }
   });
   const gaze = new THREE.Mesh(new THREE.RingGeometry(0.008, 0.012, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true }));
   gaze.position.set(0, 0, -0.6); gaze.renderOrder = 999; gaze.visible = false; camera.add(gaze); scene.add(camera);
+
+  // ---------- phone headset ----------
+  const HS_KEY = 'ratha.headset';
+  const hs = { on: false, live: false, stereo: null, down: 0, target: null, dwell: 0, fired: null, gpPrev: false, centered: false, lock: null, pad: null,
+    cfg: (() => { try { return JSON.parse(localStorage.getItem(HS_KEY)) || {}; } catch { return {}; } })() };
+  // floor rings: look at one for a second to walk there
+  const spots = [[0, 9.5], ...BAYS.flatMap(b => [[b.x, 4.6], [b.x - 3.4, 3.6], [b.x, -4.4]])].map(([x, z]) => {
+    const d = new THREE.Mesh(new THREE.CircleGeometry(0.45, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xE8571B, transparent: true, opacity: 0.2, depthWrite: false }));
+    d.add(new THREE.Mesh(new THREE.RingGeometry(0.34, 0.45, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xE8571B, transparent: true, opacity: 0.9, depthWrite: false })));
+    d.position.set(x, 0.02, z); d.userData.spot = true; d.visible = false; world.add(d); return d;
+  });
+  // look-down menu
+  const menu = { group: new THREE.Group(), buttons: [] };
+  menu.group.visible = false; scene.add(menu.group);
+  [
+    ['Previous vehicle', () => walkTo((S.focus + 2) % 3)],
+    ['Next vehicle', () => walkTo((S.focus + 1) % 3)],
+    ['Recenter', () => recenter()],
+    ['Explode', () => toggle('explode'), () => bays[S.focus].model.explodeTarget],
+    ['X-ray', () => toggle('xray'), () => bays[S.focus].model.xray],
+    [() => (S.scenario === 'drill' ? 'New job' : 'Heat map'), () => (S.scenario === 'drill' ? startDrill() : toggle('heat')), () => S.scenario !== 'drill' && S.heat],
+    [() => (S.scenario === 'drill' ? 'Free mode' : 'Fault drill'), () => setScenario(S.scenario === 'drill' ? 'free' : 'drill')],
+    ['Close info', () => select(null)],
+    ['Exit VR', () => launch()],
+  ].forEach(([label, run, isOn], i) => {
+    const p = canvasPanel(0.34, 0.14, 800);
+    p.mesh.position.set(((i % 3) - 1) * 0.37, (1 - Math.floor(i / 3)) * 0.17, 0);
+    p.mesh.userData.btn = { label: typeof label === 'function' ? label : () => label, run, isOn, p };
+    menu.group.add(p.mesh); menu.buttons.push(p.mesh);
+  });
+  function drawMenu() {
+    menu.buttons.forEach(m => {
+      const { label, isOn, p } = m.userData.btn, { c, g } = p, W = c.width, H = c.height, hot = hs.target?.obj === m;
+      g.clearRect(0, 0, W, H);
+      g.fillStyle = isOn?.() ? '#E8571B' : 'rgba(20,23,15,.94)'; g.fillRect(0, 0, W, H);
+      g.strokeStyle = hot ? '#F2C14E' : 'rgba(230,222,198,.5)'; g.lineWidth = hot ? 12 : 4; g.strokeRect(6, 6, W - 12, H - 12);
+      const text = label().toUpperCase(); let size = 48; F(g, size, 'Barlow Condensed', 700);
+      while (g.measureText(text).width > W - 34 && size > 26) F(g, (size -= 2), 'Barlow Condensed', 700);
+      g.fillStyle = '#EFE8D2'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(text, W / 2, H / 2 + 2); g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+      p.tex.needsUpdate = true;
+    });
+  }
+  function setScenario(s) {
+    S.scenario = s; root.querySelectorAll('[data-scn] button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
+    if (s === 'drill') startDrill(); else { S.drill = null; jobCard(); renderPanel(); refreshBoards(); }
+    renderActs(); if (menu.group.visible) drawMenu();
+  }
+  function recenter(tx = bays[S.focus].x, tz = 0) {   // turn the world so the view faces the vehicle
+    if (!orientQuat(oq)) return;
+    const h0 = new THREE.Euler().setFromQuaternion(oq, 'YXZ').y;
+    yawOffset.v = Math.atan2(-(tx - camera.position.x), -(tz - camera.position.z)) - h0;
+  }
+  function glide(p) {
+    const from = camera.position.clone(), to = new THREE.Vector3(p.x, EYE, p.z), t0 = performance.now(); clampPos(to);
+    menu.group.visible = false;
+    let best = 0; bays.forEach((b, i) => { if (Math.abs(b.x - p.x) < Math.abs(bays[best].x - p.x)) best = i; }); S.focus = best;
+    const off = stage.onTick(() => { const k = Math.min(1, (performance.now() - t0) / 650), e = k * k * (3 - 2 * k); camera.position.lerpVectors(from, to, e); if (k >= 1) off(); });
+  }
+  const blockers = () => [info.mesh, job.mesh, ...bays.map(b => b.board.mesh)];
+  function gazeTarget() {
+    ray.setFromCamera(center, camera);
+    if (menu.group.visible) { const m = ray.intersectObjects(menu.buttons, false)[0]; if (m) { hs.dist = m.distance; return { kind: 'menu', obj: m.object, need: 0.8 }; } }
+    const h = ray.intersectObjects([...blockers(), ...allPickables(), ...spots, floor], false)
+      .find(x => x.object.visible && x.object.userData.pick !== false && x.object.userData.comp !== 'hull');
+    hs.dist = h ? h.distance : 12;
+    if (!h) return null;
+    if (blockers().includes(h.object)) return { kind: 'panel', obj: h.object, need: Infinity };   // reading a panel never selects what is behind it
+    if (h.object.userData.spot) return { kind: 'spot', obj: h.object, need: 1.0 };
+    if (h.object.userData.floor) return { kind: 'floor', obj: h.object, point: h.point, need: Infinity };
+    return { kind: 'part', obj: h.object, hit: h, need: 1.3 };
+  }
+  function hsActivate(t = hs.target) {
+    if (!hs.live || !t) return;
+    hs.fired = t.obj; hs.dwell = 0; navigator.vibrate?.(18);
+    if (t.kind === 'menu') { t.obj.userData.btn.run(); drawMenu(); }
+    else if (t.kind === 'spot') glide(t.obj.position);
+    else if (t.kind === 'floor') glide(t.point);
+    else if (t.kind === 'part') select(t.hit);
+    else if (t.kind === 'panel' && t.obj === info.mesh) select(null);
+  }
+  const look = new THREE.Vector3();
+  function hsTick() {
+    const now = performance.now(), dt = Math.min(0.25, (now - (hs.last || now)) / 1000); hs.last = now;   // real time: slow phones still dwell 1 s
+    if (!hs.centered && orientQuat(oq)) { recenter(); hs.centered = true; }
+    if (!hs.live) return;
+    if (hs.down && performance.now() - hs.down > 350) touchMove = true;   // hold the headset button to walk forward
+    const gp = [...(navigator.getGamepads?.() || [])].find(g => g && g.connected);
+    hs.pad = gp ? { x: gp.axes[0] || 0, y: gp.axes[1] || 0 } : null;
+    const pressed = !!gp && gp.buttons.slice(0, 4).some(b => b.pressed);
+    if (pressed && !hs.gpPrev) hsActivate(); hs.gpPrev = pressed;
+    camera.getWorldDirection(look);
+    const pitchNow = Math.asin(THREE.MathUtils.clamp(look.y, -1, 1));
+    if (!menu.group.visible && pitchNow < -0.62) {
+      const flat = look.clone().setY(0); if (flat.lengthSq() < 1e-4) flat.set(0, 0, -1); flat.normalize();
+      menu.group.position.copy(camera.position).addScaledVector(flat, 0.95).setY(EYE - 0.85);
+      menu.group.lookAt(camera.position); menu.group.visible = true; drawMenu();
+    } else if (menu.group.visible && (pitchNow > -0.2 || menu.group.position.distanceTo(camera.position) > 1.8)) menu.group.visible = false;
+    const t = gazeTarget(), was = hs.target;
+    if (t?.obj !== was?.obj) { hs.dwell = 0; if (t?.kind === 'menu' || was?.kind === 'menu') { hs.target = t; drawMenu(); } }
+    hs.target = t;
+    if (hs.fired && t?.obj !== hs.fired) hs.fired = null;
+    const armed = t && t.need < Infinity && t.obj !== hs.fired;
+    if (armed) { hs.dwell += dt; if (hs.dwell >= t.need) hsActivate(t); }
+    const k = armed ? Math.min(1, hs.dwell / t.need) : 0;
+    // the dot sits at the depth of what you look at: any nearer and each eye would see its own dot
+    const d = THREE.MathUtils.clamp(hs.dist * 0.98, 0.6, 20);
+    gaze.position.z = -d; gaze.scale.setScalar((1 + k * 1.6) * d / 0.6); gaze.material.color.set(k > 0 ? 0xE8571B : t ? 0xEFE8D2 : 0x8a8970);
+    spots.forEach(sp => { const hot = t?.obj === sp; sp.material.opacity = hot ? 0.5 : 0.2; sp.scale.setScalar(hot ? 1.1 + 0.08 * Math.sin(performance.now() / 110) : 1); });
+  }
+  const onFs = () => { if (hs.on && !document.fullscreenElement && hs.wasFull) launch(); };
+  document.addEventListener('fullscreenchange', onFs);
+  async function hsStart() {
+    if (typeof DeviceOrientationEvent.requestPermission === 'function') await DeviceOrientationEvent.requestPermission().catch(() => {});
+    addEventListener('deviceorientation', onOrient);
+    hs.wasFull = false;
+    try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); hs.wasFull = !!document.fullscreenElement; await screen.orientation?.lock?.('landscape'); } catch { /* not every browser allows it */ }
+    try { hs.lock = await navigator.wakeLock?.request('screen'); } catch { /* optional */ }
+    renderer.setPixelRatio(Math.min(1.5, devicePixelRatio)); stage.resize();
+    hs.stereo = createHeadsetRenderer(renderer); Object.assign(hs.stereo.cfg, hs.cfg);
+    cardboard = hs.stereo; stage.setRender((sc, cam) => hs.stereo.render(sc, cam));
+    root.classList.add('hs-mode');
+    hs.on = true; hs.live = false; hs.centered = false; gaze.visible = true; spots.forEach(sp => (sp.visible = true));
+    hsSetup();
+  }
+  function hsSetup() {
+    const box = $('[data-center]', page), W = () => renderer.domElement.clientWidth;
+    box.innerHTML = `<div class="hs-setup">
+      <i class="hs-cross" data-l></i><i class="hs-cross" data-r></i>
+      <div class="hs-turn">${icon('rotate-cw')}<b>Turn the phone sideways</b><span>The headset needs landscape.</span></div>
+      <div class="hs-card">
+        <p><b>Fit check:</b> put the phone in the headset and look. If you see <b>two</b> crosses, take it out and move <b>Lens spacing</b> until they become one. Then press <b>Start</b> and put the phone in within 5 seconds.</p>
+        <p class="mono">IN THE HEADSET · look at a part 1 s = inspect · look at an orange ring = walk there · look down = menu · headset button / remote = do it now · hold button = walk</p>
+        <div class="hs-row"><label>Lens spacing<input type="range" data-sep step="1"></label><label>Zoom<input type="range" data-fov min="60" max="100" step="1"></label>
+          <button class="btn sm" data-hsx>Cancel</button><button class="btn sm primary" data-hsgo>Start</button></div>
+      </div>
+      <div class="hs-count hidden" data-count></div>
+    </div>`;
+    const sep = $('[data-sep]', box), fov = $('[data-fov]', box), cfg = hs.stereo.cfg;
+    const place = () => { const w = W(), s = hs.stereo.layout().sep; $('[data-l]', box).style.left = `${w / 2 - s / 2}px`; $('[data-r]', box).style.left = `${w / 2 + s / 2}px`; };
+    const sync = () => { const w = W(); sep.min = Math.round(w * 0.3); sep.max = Math.round(w * 0.62); sep.value = cfg.sep ?? defaultSep(w); fov.value = cfg.fov; place(); };
+    const save = () => { hs.cfg = { sep: cfg.sep, fov: cfg.fov }; localStorage.setItem(HS_KEY, JSON.stringify(hs.cfg)); place(); };
+    sep.oninput = () => { cfg.sep = +sep.value; save(); };
+    fov.oninput = () => { cfg.fov = +fov.value; save(); };
+    addEventListener('resize', sync); hs.unsync = () => removeEventListener('resize', sync);
+    sync();
+    $('[data-hsx]', box).onclick = () => launch();
+    $('[data-hsgo]', box).onclick = () => {
+      $('.hs-card', box).classList.add('hidden');
+      let n = 5; const cnt = $('[data-count]', box); cnt.classList.remove('hidden'); cnt.textContent = n;
+      speak('Put the phone in the headset.');
+      hs.countT = setInterval(() => {
+        n -= 1; cnt.textContent = n;
+        if (n > 0) return;
+        clearInterval(hs.countT); hs.unsync?.(); box.innerHTML = '';
+        hs.live = true; root.classList.add('hs-on'); recenter();
+        speak('You are in the maintenance bay. Look down for the menu. Look at an orange ring to walk.');
+      }, 1000);
+    };
+  }
+  function hsStop() {
+    if (!hs.on) return;
+    clearInterval(hs.countT); hs.unsync?.();
+    hs.on = hs.live = false; hs.down = 0; root.classList.remove('hs-on', 'hs-mode'); menu.group.visible = false; spots.forEach(sp => (sp.visible = false));
+    hs.lock?.release?.().catch(() => {}); hs.lock = null;
+    try { screen.orientation?.unlock?.(); } catch { /* ignore */ }
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    removeEventListener('deviceorientation', onOrient);
+    renderer.setPixelRatio(Math.min(2, devicePixelRatio)); stage.setRender(null); cardboard = null;
+    info.mesh.scale.setScalar(1); gaze.position.z = -0.6; gaze.scale.setScalar(1); gaze.visible = false;
+  }
 
   // ---------- WebXR VR ----------
   let xrSession = null, baseRef = null;
@@ -383,10 +560,13 @@ export async function mount(page) {
   }
   function walkTo(i) {
     S.focus = i; const b = bays[i];
-    const p = new THREE.Vector3(b.x + 4.2, EYE, 9.8);
+    const p = S.mode === 'cardboard' ? new THREE.Vector3(b.x + 1.6, EYE, 5.4) : new THREE.Vector3(b.x + 4.2, EYE, 9.8);
     const from = camera.position.clone(), t0 = performance.now();
     const yaw0 = yaw, yaw1 = Math.atan2(-(b.x - p.x), -(0 - p.z));
-    const off = stage.onTick(() => { const k = Math.min(1, (performance.now() - t0) / 900), e = k * k * (3 - 2 * k); camera.position.lerpVectors(from, p, e); if (S.mode === 'desktop') { yaw = yaw0 + (((yaw1 - yaw0 + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * e; pitch = -0.12; } if (k >= 1) off(); });
+    const o0 = yawOffset.v; let o1 = o0;
+    if (S.mode === 'cardboard' && orientQuat(oq)) { const want = yaw1 - new THREE.Euler().setFromQuaternion(oq, 'YXZ').y; o1 = o0 + ((((want - o0) % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2) - Math.PI); }
+    if (hs.on) menu.group.visible = false;
+    const off = stage.onTick(() => { const k = Math.min(1, (performance.now() - t0) / 900), e = k * k * (3 - 2 * k); camera.position.lerpVectors(from, p, e); if (S.mode === 'cardboard') yawOffset.v = o0 + (o1 - o0) * e; if (S.mode === 'desktop') { yaw = yaw0 + (((yaw1 - yaw0 + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * e; pitch = -0.12; } if (k >= 1) off(); });
     renderActs();
   }
   root.addEventListener('click', e => {
@@ -396,15 +576,15 @@ export async function mount(page) {
     const tg = t.closest('[data-tog]'); if (tg) toggle(tg.dataset.tog);
     if (t.closest('[data-drill]')) startDrill();
     if (t.closest('[data-exit]')) launch();
-    if (t.closest('[data-recenter]')) { if (orientQuat(oq)) { const e2 = new THREE.Euler().setFromQuaternion(oq, 'YXZ'); yawOffset.v = -e2.y + Math.PI; } }
+    if (t.closest('[data-recenter]')) recenter();
     const sc = t.closest('[data-scn] button');
-    if (sc) { S.scenario = sc.dataset.s; root.querySelectorAll('[data-scn] button').forEach(b => b.classList.toggle('on', b === sc)); if (S.scenario === 'drill') startDrill(); else { S.drill = null; jobCard(); renderPanel(); refreshBoards(); } renderActs(); }
+    if (sc) setScenario(sc.dataset.s);
   });
 
   async function launch() {
     if (xrSession) { await xrSession.end().catch(() => {}); }
     if (document.pointerLockElement) document.exitPointerLock();
-    if (cardboard) { stage.setRender(null); cardboard = null; removeEventListener('deviceorientation', onOrient); }
+    hsStop();
     S.mode = null; gaze.visible = false;
     $('[data-cross]', page).classList.add('hidden'); $('[data-modetag]', page).classList.add('hidden'); $('[data-help]', page).textContent = '';
     renderActs();
@@ -414,24 +594,17 @@ export async function mount(page) {
       <div class="hero-kicker">XR-2 · Virtual reality</div><div class="vname" style="font-size:30px;color:#EFE8D2">Enter the maintenance bay</div>
       <p style="color:#A6A488;margin:0;font-size:14px">Three fleet vehicles at 1:1 scale with live AI status boards. Choose <b style="color:#EFE8D2">Fault drill</b> (top right) for a timed, AI-free inspection exercise.</p>
       <button class="xr-mode ${vrOK ? '' : 'disabled'}" data-m="xr">${icon('glasses')}<div><h4>VR headset</h4><p>${vrOK ? 'WebXR immersive VR — controller rays to inspect, point at the floor to teleport, grip to explode.' : 'No WebXR VR device detected (Quest browser / PC VR).'}</p></div>${icon('chevron-right')}</button>
-      <button class="xr-mode ${gyro ? '' : 'disabled'}" data-m="cardboard">${icon('smartphone')}<div><h4>Cardboard viewer</h4><p>${gyro ? 'Split-screen stereo with head tracking. Gaze 1.5 s to inspect; touch to walk.' : 'Open this page on the phone (QR, top bar) to use a Cardboard viewer.'}</p></div>${icon('chevron-right')}</button>
+      <button class="xr-mode ${gyro ? '' : 'disabled'}" data-m="cardboard">${icon('smartphone')}<div><h4>Phone headset</h4><p>${gyro ? 'Cardboard, VR Box or any viewer you slide the phone into. Look at a part to inspect it, at an orange ring to walk, look down for the menu.' : 'Open this page on the phone (QR, top bar), then put the phone in the headset.'}</p></div>${icon('chevron-right')}</button>
       <button class="xr-mode" data-m="desktop">${icon('mouse-pointer-2')}<div><h4>Desktop walk-through</h4><p>Mouse-look and WASD, click to inspect. Works everywhere.</p></div>${icon('chevron-right')}</button>
     </div>`;
     $('[data-center]', page).onclick = async e => {
       const b = e.target.closest('[data-m]'); if (!b || b.classList.contains('disabled')) return;
       $('[data-center]', page).innerHTML = '';
       S.mode = b.dataset.m;
-      $('[data-modetag]', page).textContent = { xr: 'Headset', cardboard: 'Cardboard', desktop: 'Desktop' }[S.mode]; $('[data-modetag]', page).classList.remove('hidden');
+      $('[data-modetag]', page).textContent = { xr: 'Headset', cardboard: 'Phone headset', desktop: 'Desktop' }[S.mode]; $('[data-modetag]', page).classList.remove('hidden');
       try {
         if (S.mode === 'xr') await startXR();
-        if (S.mode === 'cardboard') {
-          if (typeof DeviceOrientationEvent.requestPermission === 'function') await DeviceOrientationEvent.requestPermission().catch(() => {});
-          addEventListener('deviceorientation', onOrient);
-          const fx = new StereoEffect(renderer); fx.setEyeSeparation(0.064);
-          cardboard = fx; stage.setRender((s, c) => fx.render(s, c));
-          gaze.visible = true; document.documentElement.requestFullscreen?.().catch(() => {});
-          $('[data-help]', page).textContent = 'Gaze at a part for 1.5 s to inspect · hold the screen to walk';
-        }
+        if (S.mode === 'cardboard') await hsStart();
         if (S.mode === 'desktop') { $('[data-cross]', page).classList.remove('hidden'); onLock(); }
         renderActs();
       } catch (err) { toast({ title: 'Could not start', body: esc(err.message), level: 'warning' }); launch(); }
@@ -443,11 +616,13 @@ export async function mount(page) {
     { phrases: ['explode'], label: 'explode', run: () => toggle('explode') },
     { phrases: ['x-ray', 'xray', 'x ray'], label: 'x-ray', run: () => toggle('xray') },
     { re: /^(go to|walk to) (.+)$/, label: 'go to <vehicle>', run: m => { const i = bays.findIndex(b => (fleetV(b.vid)?.name || '').toLowerCase().includes(m[2]) || VEHICLE_TYPES[b.type].name.toLowerCase().includes(m[2])); if (i >= 0) walkTo(i); } },
-    { phrases: ['new job', 'start drill'], label: 'start drill', run: () => { S.scenario = 'drill'; root.querySelectorAll('[data-scn] button').forEach(b => b.classList.toggle('on', b.dataset.s === 'drill')); startDrill(); renderActs(); } },
+    { phrases: ['new job', 'start drill'], label: 'start drill', run: () => setScenario('drill') },
+    { phrases: ['recenter', 're-center'], label: 'recenter', run: () => recenter() },
   ]);
   refreshBoards(); launch();
   return () => {
     offF(); offV(); xrSession?.end().catch(() => {});
+    hsStop(); document.removeEventListener('fullscreenchange', onFs);
     removeEventListener('pointerup', onUp); removeEventListener('keydown', onKey); removeEventListener('keyup', onKey); removeEventListener('deviceorientation', onOrient);
     document.removeEventListener('mousemove', onMouse); document.removeEventListener('pointerlockchange', onLock);
     if (document.pointerLockElement) document.exitPointerLock();
