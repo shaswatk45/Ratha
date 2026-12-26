@@ -88,6 +88,8 @@ The phone uses the web app over **https://\<laptop-ip\>:5443** (shown by the bac
 
 **VR headset for a phone** (Cardboard, VR Box, IRUSU): open `http://localhost:5173/vr` on the laptop, scan the code, press *Enter VR*, put the phone in. The remote's stick walks, its trigger uses what the dot is on, another button or looking down opens the menu. If the stick does nothing, switch the remote to its cursor mode (hold **@** and press **A**, **B**, **C** or **D** until a cursor shows), or hold the trigger to walk.
 
+**AR in the same headset** (its front cover must come off): open `http://localhost:5173/ar`, scan the code, take the cover off, press *Enter AR*, allow the camera, put the phone in. Look at the floor until an orange ring shows and press the trigger: the vehicle stands in your room. Hold the trigger to move it. The phone needs an up-to-date Chrome and Google Play Services for AR.
+
 ## Common problems
 
 | Problem | Fix |

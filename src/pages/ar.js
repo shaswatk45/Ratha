@@ -38,7 +38,7 @@ export async function mount(page, { query }) {
       <select class="input" data-veh style="width:auto;height:32px;background:rgba(29,33,22,.85);color:#E6DEC6;border-color:rgba(230,222,198,.25)"><option value="">Training model</option>${FLEET.map(v => `<option value="${v.id}">${v.name}</option>`).join('')}</select>
       <button class="btn icon sm ${ctx.follow ? 'on' : ''}" data-follow title="Follow casts from the laptop">${icon('cast', 'sm')}</button>
     </div>
-    <div class="xr-center" data-center></div>
+    <div class="xr-center ar-list" data-center></div>
     <div class="xr-bottom hidden" data-bottom>
       <div data-card></div>
       <div class="xr-chips" data-chips></div>
@@ -133,13 +133,14 @@ export async function mount(page, { query }) {
       <div class="vname" style="font-size:30px;color:#EFE8D2">Choose an AR mode</div>
       ${ctx.proc ? `<div class="xr-card"><span class="mono" style="font-size:11px;color:var(--signal)">LOADED TASK</span><h4>${esc(PROC_BY_ID[ctx.proc].title)}</h4><p>Step-by-step guidance will be anchored on the vehicle.</p></div>` : ''}
       <button class="xr-mode ${xrOK ? '' : 'disabled'}" data-mode="webxr">${icon('box')}<div><h4>WebXR — place on the floor</h4><p>${xrOK ? 'Surface hit-testing (ARCore). Walk around the twin at 1:1 or table scale.' : secure ? 'Needs Chrome on an ARCore Android phone.' : 'Needs HTTPS — open via the phone QR link.'}</p></div>${icon('chevron-right')}</button>
+      <button class="xr-mode ${isPhone() && !secure ? 'disabled' : ''}" data-mode="headset">${icon('glasses')}<div><h4>In the headset</h4><p>${isPhone() ? 'Phone headset with an open front: see your room in both eyes, with the vehicle standing on your floor.' : 'Made for a phone in a headset with an open front. Shows the QR code.'}</p></div>${icon('chevron-right')}</button>
       <button class="xr-mode ${camOK && secure ? '' : 'disabled'}" data-mode="marker">${icon('qr-code')}<div><h4>Marker tracking</h4><p>Print the ArUco sheet; each marker anchors a vehicle or the powerpack. Works with any camera.</p></div>${icon('chevron-right')}</button>
       <button class="xr-mode ${camOK && secure ? '' : 'disabled'}" data-mode="inspect">${icon('scan-search')}<div><h4>Inspection camera</h4><p>On-device vision flags corrosion and fluid-leak candidates; capture to the defect log.</p></div>${icon('chevron-right')}</button>
       <button class="xr-mode" data-mode="preview">${icon('rotate-3d')}<div><h4>3D preview</h4><p>No camera needed — inspect the twin with touch.</p></div>${icon('chevron-right')}</button>
       <div class="row wrap" style="gap:8px;justify-content:center"><a class="btn sm" href="#/markers">${icon('printer', 'sm')}Print markers</a>${!isPhone() ? `<button class="btn sm" data-qr>${icon('smartphone', 'sm')}Open on phone</button>` : ''}</div>
     </div>`;
     $('[data-center]', page).onclick = e => {
-      const b = e.target.closest('[data-mode]'); if (b && !b.classList.contains('disabled')) start(b.dataset.mode);
+      const b = e.target.closest('[data-mode]'); if (b && !b.classList.contains('disabled')) { if (b.dataset.mode === 'headset') { if (isPhone()) go(`arvr?vehicle=${ctx.vehicle}`); else location.href = '/ar'; return; } start(b.dataset.mode); }
       if (e.target.closest('[data-qr]')) document.querySelector('[data-cmd=phone]')?.click();
     };
   }

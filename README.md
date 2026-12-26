@@ -33,7 +33,8 @@ RATHA trains people to maintain and diagnose (fictional) defence vehicles with A
 1. Backend: C#, ASP.NET Core 8, folder backend/. Simulates 12 vehicles, runs the AI, serves the web app.
    Ports: 5173 (http, this laptop) and 5443 (https, the phone). Everything else connects to it, so it must be running.
 2. Web app: JavaScript, Three.js, WebXR, folder src/, built into dist/. Runs in Chrome on the laptop and on the phone.
-   THE VR AND AR ARE HERE: page /vr is the VR base for a phone in a headset.
+   THE VR AND AR ARE HERE: page /vr is the VR base for a phone in a headset. Page /ar is AR in the same headset with its
+   front cover off: the real room through the phone's camera, with a tank standing on the floor.
 3. Unity app: C#, Unity 6, folder unity/. A Windows desktop program. It is NOT an Android or Quest app and needs no
    VR plugins. A ready-made RATHA.exe can be downloaded, so Unity itself is only needed to open or change the project.
 No database, Docker, Python, Android Studio or Visual Studio is needed.
@@ -111,6 +112,10 @@ STEP 6, THE PHONE (Android)
      I tap Advanced, then Proceed.
   d. Tap Enter VR, turn the phone sideways and put it in the headset (Cardboard, VR Box, IRUSU or similar).
   CHECK: moving my head turns the view, and the backend's status page lists a phone.
+  e. AR in the headset, if the headset's front cover comes off: open http://localhost:5173/ar on the laptop, scan the code
+     (address https://<laptop-ip>:5443/ar), take the cover off so the phone's camera can see out, tap Enter AR, allow the
+     camera, put the phone in. This one needs ARCore ("Google Play Services for AR", up to date) and a current Chrome.
+  CHECK: I see my own room in both eyes. An orange ring lies on the floor where I look; the trigger puts the tank there.
 
 STEP 7, THE BLUETOOTH REMOTE (optional)
   I pair it in the phone's Bluetooth settings before opening the page. Stick: walk. Trigger: use what the dot points at.
@@ -131,6 +136,7 @@ STEP 8, OPTIONAL: OPEN IT IN THE UNITY EDITOR
 DEMO ORDER
   1. .\start.bat   2. Unity app: on the command base drive a tank, fire on the range, fly the helicopter; then press F5, then Space for each scene (Esc stops)   3. http://localhost:5173/backend to show the
   C# backend working   4. http://localhost:5173/vr , scan with the phone, Enter VR.
+  5. http://localhost:5173/ar , the same with the front cover off: the tank stands in the room.
   Do one full run the day before. After the first run, laptop and phone need the same network but no internet (only hand
   gestures, voice input and the optional Claude answers use it).
 
@@ -152,6 +158,10 @@ TROUBLESHOOTING
 - "Windows protected your PC" for RATHA.exe: the program is not signed. Ask me; I can choose More info, Run anyway.
 - Unity app is slow: start it with -quality standard . A gaming graphics card gets high quality by itself.
 - I see double in the headset: back button, View, then "Images closer" or "Images apart".
+- /ar says "Enter AR (simple)" or that Chrome did not start AR: update Chrome and "Google Play Services
+  for AR" in the Play Store, check that the phone is on Google's ARCore list, and allow the camera for this address (icon left
+  of the address). The simple view still shows the tank, but I cannot walk round it.
+- /ar does not find the floor: more light, and look at a part of the floor with a pattern or edges, not a plain shiny one.
 
 START NOW with step 0: check the Windows version, free disk space (3 GB is enough without the Unity editor), and which of the
 tools above are already installed. Show me a short list of what is missing and ask before you install anything.
@@ -263,6 +273,7 @@ $env:RATHA_LLM = "1"   # only needed with `ant auth login`; set it in the window
 | — | **Procedure trainer** | Learn / Practice / Assess modes on the 3D model: animated part removal, pick-the-part, spec questions, voice ("next", "repeat", "select filter element") |
 | 06 | **Fault-Finding Drill** | A hidden fault and a crew complaint. Every test costs time. You are scored against the AI-optimal path |
 | 07 | **AR Field Mode** (phone) | **WebXR** hit-test placement (tabletop 1:12 or full 1:1), **ArUco marker** tracking with pose, the **camera defect inspector** (corrosion / coolant / oil), and a 3D fallback. Follows instructor casts |
+| — | **AR in the headset** (`/ar`) | The phone in a viewer with an **open front**: your real room in both eyes and the vehicle standing on your floor. Walk round it, open it, X-ray it, scan it, take parts in your hand, follow a repair guide |
 | — | **Marker sheet** | Printable ArUco markers 0–3 for Marker AR |
 | 08 | **VR Maintenance Base** | A whole base at 1:1 scale: a hall with the 12 fleet vehicles and their live AI status, and outside a tank parade, a firing range, a helipad and a control tower. Lift out engines, replace parts, drive, fire, fly along, put out an engine fire. Runs as **WebXR headset**, **phone headset** (Cardboard, VR Box, IRUSU: see below) or **desktop** (WASD + mouse). Includes a fault drill |
 | 09 | **Vibration Lab** | Live **FFT** from the phone accelerometer, the laptop mic or a simulated engine: waterfall, condition indicators, a learned-baseline **novelty detector** and band-energy z-scores |
@@ -292,6 +303,17 @@ With the fit check: on the phone, open the HTTPS address and choose **VR Mainten
 | Events | Menu > Events: scramble, engine fire, flypast, range salvo, dust storm, night |
 | Fly | Click the helicopter (or Menu > Events). Stick forward flies where you look: up to climb, down to land. Trigger: guided tour. **Back gets you out at any moment** |
 | Go to | Menu > Go to: hall, yard, parade, helipad, tower, range |
+
+### AR in the same headset: a tank in your own room
+
+For a viewer whose **front cover comes off**, so the phone's camera can see out. Open `http://localhost:5173/ar` on the laptop, scan the code, take the cover off, tap *Enter AR*, allow the camera, put the phone in. The phone needs ARCore (*Google Play Services for AR*) and a current Chrome.
+
+1. Look at the floor until the **orange ring** shows. Press the trigger: the vehicle stands there. Walk round it.
+2. Look at something and press the trigger to use it. The buttons above the vehicle: **Open up**, **X-ray**, **Health**, **AI scan**, **Menu**.
+3. Click a part to read about it, click it again to take it in your hand, once more to put it back. Putting back the faulty part fits a new one and saves the repair on the server.
+4. **Hold the trigger** to carry the vehicle to another place. *Menu > Place* changes its size, up to full size. *Menu > Vehicle* has the repair guide, the other vehicles, engine, turret and lights. *Menu > View* moves the two images and changes how large the room looks.
+
+The remote's other button goes back or opens the menu; before the vehicle stands, it closes AR. Without a remote, tap the screen. The bright part of the picture is what the camera sees now; the darker part round it is what it saw before. The picture is flat and slightly late, so move slowly and have someone beside you. Without ARCore the page offers a simple view: you can turn your head, but not walk round the vehicle. On a computer it shows one picture that you turn with the mouse.
 
 Global features: command palette (`Ctrl+K`), voice commands (`V`), narration, copilot (`/`), night theme, and phone pairing by QR.
 
@@ -340,6 +362,6 @@ data/     runtime store (work orders, results, defect photos)
 ## Known limits
 
 - The Unity app is a Windows desktop build. Its headset view is a side-by-side picture for a phone-style viewer or a projector demo; it has no OpenXR support and has not been tried in a headset. Phone AR stays in the WebXR app.
-- The phone headset mode has been used on one Android phone with a Bluetooth remote. The newest stick handling has only been tested with simulated input. Phone AR, marker AR and WebXR headsets have not been tested on a real device: expect to tune marker size and inspector sensitivity on yours.
+- The phone headset mode has been used on one Android phone with a Bluetooth remote. The newest stick handling has only been tested with simulated input. Placing a vehicle on the floor in phone AR has worked on that phone. AR in the headset (`/ar`) has so far only been tested with a simulated phone and room. Marker AR and WebXR headsets have not been tested on a real device: expect to tune marker size and inspector sensitivity on yours.
 - The defect inspector is colour-based, not a trained detector. Lighting affects it.
 - Claude copilot answers are untested without credentials; the offline BM25 copilot always works.

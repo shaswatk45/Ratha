@@ -251,6 +251,7 @@ Console.WriteLine($"""
       Phone   ->  {phoneUrl ?? "(no Wi-Fi address found)"}   (same Wi-Fi; accept the certificate warning once)
       Model   ->  trained {engine.Bundle.TrainedAt}
       VR      ->  {(phoneUrl == null ? "(no Wi-Fi address found)" : phoneUrl + "/vr")}   (phone in a headset; http://localhost:{httpPort}/vr shows the QR code)
+      AR      ->  {(phoneUrl == null ? "(no Wi-Fi address found)" : phoneUrl + "/ar")}   (the same headset with its front open: a tank in your own room)
       Status  ->  http://localhost:{httpPort}/backend
     """);
 

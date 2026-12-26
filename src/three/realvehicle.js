@@ -189,6 +189,9 @@ export class RealVehicle {
     const tint = (m, h) => { const t = m.userData.own.uTint.value; if (h == null) t.set(0, 0, 0, 0); else { const c = new THREE.Color(h >= 0.75 ? 0x4f8a3c : h >= 0.45 ? 0xd99a1e : 0xc0392b); t.set(c.r, c.g, c.b, h >= 0.75 ? 0.35 : 0.75); } };
     for (const p of this.parts.values()) tint(p.material, health ? health[p.userData.comp] : null);
   }
+  /** Moves a part of the power pack away from its place, or back (`out` false), as the repair steps ask for. */
+  movePart(id, dir, dist, out = true) { this.makeParts(); const p = this.parts.get(id); if (!p) return; const a = p.userData.away ||= { dir: V(0, 1, 0), dist: 0, k: 0, goal: 0 }; a.dir.set(...dir).normalize(); a.dist = dist; a.goal = out ? 1 : 0; this.moving = true; }
+  resetParts() { for (const p of this.parts.values()) if (p.userData.away) p.userData.away.goal = 0; }
   highlight(ids) { const on = new Set((ids || []).filter(Boolean)); for (const p of this.parts.values()) p.userData.hot = on.has(p.userData.part) || on.has(p.userData.comp); }
   /** A line of light sweeping over the vehicle at this height; null switches it off. */
   setScan(y) { this.mat.userData.own.uScan.value = y == null ? -99 : y; for (const p of this.parts.values()) p.material.userData.own.uScan.value = y == null ? -99 : y; }
@@ -214,12 +217,16 @@ export class RealVehicle {
     if (this.pack.visible) {   // up, sideways, and down onto its stand
       const up = part(s.pack, 0.15, 0.5), over = part(s.pack, 0.45, 0.85), down = part(s.pack, 0.8, 1), rest = 0.72 - this.shape.packFloor, h = this.shape.packHome, L = THREE.MathUtils.lerp;
       this.pack.position.set(L(h.x, -1.4, over), L(L(h.y, 3.5, up), rest, down), L(h.z, -4.5, over));
-      if (moving || this.moving) for (const p of this.parts.values()) if (!p.userData.held) { const o = p.userData.home; p.position.set(o.x * (1 + 0.75 * s.explode), o.y * (1 + 0.75 * s.explode) + 0.25 * s.explode, o.z * (1 + 0.75 * s.explode)); }
+      for (const p of this.parts.values()) { const a = p.userData.away; if (a && a.k !== a.goal) { a.k = a.goal > a.k ? Math.min(a.goal, a.k + dt * 1.4) : Math.max(a.goal, a.k - dt * 1.4); this.moving = true; } }
+      if (moving || this.moving) for (const p of this.parts.values()) if (!p.userData.held) { const o = p.userData.home, a = p.userData.away; p.position.set(o.x * (1 + 0.75 * s.explode), o.y * (1 + 0.75 * s.explode) + 0.25 * s.explode, o.z * (1 + 0.75 * s.explode)); if (a?.k) p.position.addScaledVector(a.dir, a.dist * ease(a.k)); }
       const pulse = 0.5 + 0.5 * Math.sin(this.time * 5);
       for (const p of this.parts.values()) { const e = p.material.emissive; if (p.userData.hot) e.setRGB(0.55 * pulse, 0.2 * pulse, 0.05 * pulse); else if (e.r) e.setRGB(0, 0, 0); }
     }
     this.changed = moving || this.moving; this.moving = false;
   }
+
+  /** Frees what belongs to this one vehicle; the shapes are shared by all of its type and stay. */
+  dispose() { this.root.removeFromParent(); const seen = new Set(); this.root.traverse(o => { if (o.isMesh && o.material !== hidden && o.material !== cloth) seen.add(o.material); }); seen.forEach(m => { m.map?.dispose(); m.dispose(); }); this.zones.forEach(z => z.geometry.dispose()); }
 }
 let cloth = null; const clothMaterial = () => (cloth ||= thinMaterial());
 const pivotOf = (p, k) => p[k] || p.zero || (p.zero = V(0, 0, 0));

@@ -4,7 +4,7 @@
 //   VR headset    controller rays, trigger = use, trigger on the floor = teleport
 //   Desktop       mouse-look and WASD, click = use, Q = back, M = menu
 import * as THREE from 'three';
-import { icon, esc, $, isPhone, healthHex } from '../core/dom.js';
+import { icon, esc, $, isPhone, healthCss } from '../core/dom.js';
 import { state, on } from '../core/state.js';
 import { go } from '../core/router.js';
 import { toast } from '../core/ui.js';
@@ -20,7 +20,8 @@ import { FLEET, VEHICLE_TYPES, COMPONENTS, COMPONENT_BY_ID, FAULTS, FAULT_BY_ID 
 import { SYMPTOMS, PRIORS } from '../../shared/knowledge.js';
 import { DX_FAULTS, oracle } from '../../shared/diagnosis.js';
 import { recordAttempt } from '../features/training.js';
-import { createHeadsetRenderer, defaultSep } from '../xr/headset.js';
+import { createHeadsetRenderer, defaultSep, headQuaternion } from '../xr/headset.js';
+import { canvasPanel, F, wrap, plate, drawInfo } from '../xr/panels.js';
 import { createRemote } from '../xr/remote.js';
 import { sound, wakeSound } from '../xr/sounds.js';
 
@@ -30,28 +31,6 @@ const LAYOUT = [['A01', -40, -17, IN], ['B02', -24, -17, IN], ['B01', -8, -17, I
   ['M02', -40, 13, OUT], ['B04', -24, 13, OUT], ['A03', 24, 13, OUT], ['A04', 40, 13, OUT], ['A05', -30, 44, IN], ['M03', 30, 44, IN]];
 const EYE = 1.65;
 const STATUS_HEX = { FMC: '#3F7A3A', PMC: '#D99A1E', NMC: '#C2361F' };
-
-// ---------- canvas-textured panels ----------
-function canvasPanel(w, h, pxPerM = 320) {
-  const c = document.createElement('canvas'); c.width = Math.round(w * pxPerM); c.height = Math.round(h * pxPerM);
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false, fog: false }));
-  return { c, g: c.getContext('2d'), tex, mesh, s: pxPerM / 100 };
-}
-const F = (g, size, fam = 'Barlow Condensed', weight = 600) => (g.font = `${weight} ${size}px "${fam}"`);
-function wrap(g, text, x, y, maxW, lh) {
-  const words = String(text).split(' '); let line = '';
-  for (const w of words) { const t = line ? line + ' ' + w : w; if (g.measureText(t).width > maxW && line) { g.fillText(line, x, y); y += lh; line = w; } else line = t; }
-  if (line) g.fillText(line, x, y);
-  return y + lh;
-}
-function plate(g, W, H, dark = false) {
-  g.clearRect(0, 0, W, H);
-  g.fillStyle = dark ? 'rgba(20,23,15,.94)' : '#F6F1E3'; g.fillRect(0, 0, W, H);
-  g.strokeStyle = dark ? 'rgba(230,222,198,.35)' : '#1E2117'; g.lineWidth = 4; g.strokeRect(8, 8, W - 16, H - 16);
-  g.fillStyle = '#E8571B';
-  [[8, 8], [W - 8, 8], [8, H - 8], [W - 8, H - 8]].forEach(([x, y]) => { g.fillRect(x - 3, y - 3, 30 * Math.sign(W / 2 - x) || 30, 6); g.fillRect(x - 3, y - 3, 6, 30 * Math.sign(H / 2 - y) || 30); });
-}
 
 function drawBoard(p, v, assist) {
   const { c, g } = p, W = c.width, H = c.height;
@@ -74,30 +53,12 @@ function drawBoard(p, v, assist) {
     F(g, 40, 'Barlow Condensed', 700); g.fillStyle = '#1E2117'; g.fillText(val, 28, y + 42);
     g.fillStyle = '#D8CFB5'; g.fillRect(260, y + 12, W - 300, 22); g.fillStyle = col; g.fillRect(260, y + 12, (W - 300) * Math.max(0, Math.min(1, frac)), 22);
   };
-  row(210, 'Health index', `${Math.round(v.hi * 100)}%`, v.hi, healthHex(v.hi));
+  row(210, 'Health index', `${Math.round(v.hi * 100)}%`, v.hi, healthCss(v.hi));
   row(300, 'Remaining useful life', v.rul ? `${Math.round(v.rul.mean)} h` : 'No fault', v.rul ? v.rul.mean / 300 : 1, '#4D5A2B');
   F(g, 24, 'Barlow Condensed', 600); g.fillStyle = '#5E604A'; g.fillText('AI DIAGNOSIS', 28, 400);
   F(g, 34, 'Barlow', 600); g.fillStyle = v.top === 'NOM' ? '#3F7A3A' : '#C2361F';
   wrap(g, v.top === 'NOM' ? 'No degradation pattern' : `${FAULT_BY_ID[v.top].name} · ${Math.round(v.topProb * 100)}%`, 28, 442, W - 56, 40);
   g.fillStyle = '#8A8970'; F(g, 20, 'IBM Plex Mono', 500); g.textAlign = 'right'; g.fillText(`ANOMALY ${v.anomaly.score.toFixed(1)}${v.anomaly.alarm ? ' · ALARM' : ''}`, W - 28, 400); g.textAlign = 'left';
-  p.tex.needsUpdate = true;
-}
-
-function drawInfo(p, info) {
-  const { c, g } = p, W = c.width, H = c.height;
-  plate(g, W, H, true);
-  if (!info) return (p.tex.needsUpdate = true);
-  g.fillStyle = '#E8571B'; F(g, 24, 'IBM Plex Mono', 500); g.fillText(info.kicker, 30, 56);
-  g.fillStyle = '#EFE8D2'; F(g, 48, 'Big Shoulders Stencil Display', 800); g.fillText(info.title.toUpperCase(), 30, 112);
-  g.fillStyle = '#C9C3A4'; F(g, 28, 'Barlow', 500);
-  let y = wrap(g, info.body, 30, 160, W - 60, 36);
-  if (info.health != null) {
-    g.fillStyle = 'rgba(230,222,198,.15)'; g.fillRect(30, y, W - 60, 22);
-    g.fillStyle = healthHex(info.health); g.fillRect(30, y, (W - 60) * info.health, 22);
-    g.fillStyle = '#EFE8D2'; F(g, 24, 'IBM Plex Mono', 500); g.fillText(`HEALTH ${Math.round(info.health * 100)}%`, 30, y + 56);
-    y += 70;
-  }
-  if (info.foot) { g.fillStyle = info.footColor || '#A6A488'; F(g, 30, 'Barlow Condensed', 700); wrap(g, info.foot, 30, Math.max(y + 10, H - 70), W - 60, 34); }
   p.tex.needsUpdate = true;
 }
 
@@ -273,12 +234,7 @@ export async function mount(page, { query = {} } = {}) {
   };
   addEventListener('pointerup', onUp);
   function onOrient(e) { orient = e; }
-  const zee = new THREE.Vector3(0, 0, 1), q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)), eul = new THREE.Euler(), q0 = new THREE.Quaternion(), qy = new THREE.Quaternion();
-  function orientQuat(out) {
-    if (!orient || orient.alpha == null) return false;
-    const a = THREE.MathUtils.degToRad(orient.alpha), b = THREE.MathUtils.degToRad(orient.beta), g = THREE.MathUtils.degToRad(orient.gamma), o = THREE.MathUtils.degToRad(screen.orientation?.angle || window.orientation || 0);
-    eul.set(b, a, -g, 'YXZ'); out.setFromEuler(eul); out.multiply(q1); out.multiply(q0.setFromAxisAngle(zee, -o)); return true;
-  }
+  const qy = new THREE.Quaternion(), orientQuat = out => headQuaternion(orient, out);
   function showRemote(learned) {
     const e = $('[data-remote]', page); if (!e) return; const ok = remote.stickKinds.size > 0; e.classList.toggle('ok', ok);
     e.innerHTML = learned ? '<b>That button is now your trigger.</b>' : ok ? '<b>Stick works.</b> Tap Enter VR.' : remote.kind ? `<b>Button received (${esc(remote.last)}).</b> Now move the stick.` : '<b>Remote: no signal yet.</b> Pair it in the Bluetooth settings.';
@@ -450,7 +406,7 @@ onSeen: (kind, what, learned) => showRemote(learned), spray: () => !!life.blaze.
     ]],
     ['View', [
       ['Recenter', () => { face(now().x, now().z); pinMenu(false); }], ['Images closer', () => fit(-0.012)], ['Images apart', () => fit(0.012)], [() => `Zoom ${{ 100: 'far', 90: 'wide', 80: 'normal', 70: 'near' }[hs.stereo?.cfg.fov] || ''}`, () => { const c = hs.stereo?.cfg; if (!c) return; c.fov = c.fov <= 70 ? 100 : Math.round(c.fov / 10) * 10 - 10; fit(0); }],
-      [() => `Stick turned ${remote.turn * 90}°`, () => remote.rotate()], [() => (remote.learning ? 'Press trigger…' : 'Learn trigger'), () => setTimeout(() => { remote.learn(); drawMenu(); }, 400)], ['Close info', () => select(null)], ['Exit VR', () => { pinMenu(false); if (life.driver) life.stepOut(); if (quick) quickPause(); else launch(); }],
+      [() => `Stick turned ${remote.turn * 90}°`, () => remote.rotate()], [() => (remote.learning ? 'Press trigger…' : 'Learn trigger'), () => setTimeout(() => { remote.learn(); drawMenu(); }, 400)], ['Close info', () => select(null)], ['AR: my own room', () => { location.href = quick ? '/ar' : '#/arvr'; }], ['Exit VR', () => { pinMenu(false); if (life.driver) life.stepOut(); if (quick) quickPause(); else launch(); }],
     ]],
   ];
   const ev = id => { pinMenu(false); life.run[id](); };
@@ -500,7 +456,7 @@ onSeen: (kind, what, learned) => showRemote(learned), spray: () => !!life.blaze.
     setTimeout(() => { if (!hs.live || remote.stickKinds.size) return; if (!remote.kind) tell('NO SIGNAL FROM THE REMOTE', 'Pair it again. Until then: tap the screen to click, hold to walk.', 12); else tell('THE STICK SENDS NOTHING', 'Hold the trigger to walk, or switch the remote to its cursor mode.', 12); }, 14000);
   }
   function quickHint() {
-    $('[data-center]', page).innerHTML = `<div class="vr-tap"><button data-tap>Enter VR</button><span>then put the phone in the headset</span><em data-remote></em>${REMOTE_HELP}</div>`; listen();
+    $('[data-center]', page).innerHTML = `<div class="vr-tap"><button data-tap>Enter VR</button><span>then put the phone in the headset</span><em data-remote></em>${REMOTE_HELP}<a class="ar-other" href="/ar">AR instead: a tank in your own room</a></div>`; listen();
     $('[data-tap]', page).onclick = async () => {
       $('[data-center]', page).innerHTML = ''; wakeSound(); remote.lockMouse(true); remote.listenToMediaKeys(); history.pushState(null, '', location.href);
       try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); hs.wasFull = true; } catch { /* stays in the browser window */ }

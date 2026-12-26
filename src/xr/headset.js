@@ -6,6 +6,15 @@ import * as THREE from 'three';
 // 63 mm (average lens spacing) at the 160 dpi CSS-pixel density of Android phones
 export const defaultSep = W => Math.round(Math.min(W / 2, 63 / 0.1588));
 
+const zee = new THREE.Vector3(0, 0, 1), q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)), eul = new THREE.Euler(), q0 = new THREE.Quaternion();
+/** Which way the head looks, from the last `deviceorientation` event. False while the phone has not reported anything. */
+export function headQuaternion(e, out) {
+  if (!e || e.alpha == null) return false;
+  const rad = THREE.MathUtils.degToRad;
+  eul.set(rad(e.beta), rad(e.alpha), -rad(e.gamma), 'YXZ'); out.setFromEuler(eul).multiply(q1).multiply(q0.setFromAxisAngle(zee, -rad(screen.orientation?.angle || window.orientation || 0)));
+  return true;
+}
+
 /** `effects` (optional) may draw something before and after each eye: { before(eye), after(eye) }. */
 export function createHeadsetRenderer(renderer, effects = null) {
   const eyes = [new THREE.PerspectiveCamera(), new THREE.PerspectiveCamera()];

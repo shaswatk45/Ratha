@@ -342,7 +342,7 @@
 /* ---- /vr: headset view only ---- */
 .quick-vr body { background: #000; }
 .quick-vr .topbar, .quick-vr .rail, .quick-vr .mnav, .quick-vr .boot-sub { display: none; }
-.vr-tap { position: absolute; inset: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 12px 20px; background: rgba(12, 14, 8, .74); color: #EFE8D2; text-align: center; }
+.vr-tap { position: absolute; inset: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; justify-content: safe center; gap: 8px; padding: 12px 20px; background: rgba(12, 14, 8, .74); color: #EFE8D2; text-align: center; }
 .vr-tap button { font-family: var(--f-head); font-weight: 700; font-size: 32px; letter-spacing: .08em; text-transform: uppercase; background: var(--signal); color: #fff; border: 0; padding: 14px 44px; cursor: pointer; }
 .vr-tap span { font-size: 16px; }
 .vr-tap p { margin: 0; max-width: 620px; font-size: 14px; line-height: 1.45; color: #C9C3A4; }
@@ -356,3 +356,16 @@
 .vr-tap em { font-style: normal; font-size: 16px; color: #F2A24E; margin-top: 8px; }
 .vr-tap em.ok { color: #9CCB6B; }
 .hs-mode, .hs-mode * { cursor: none !important; }
+
+@media (max-width: 760px) { .ar-list { place-items: start center; overflow-y: auto; padding: 56px 20px 20px; } }   /* the list of modes is taller than an upright phone */
+@media (max-width: 420px) { .ar-list { padding-top: 98px; } }   /* the buttons above it take two rows there */
+
+/* ---- AR in the headset ---- */
+.xr.ar-see:not(.ar-live), .xr.ar-see:not(.ar-live) * { cursor: auto !important; }
+.xr.ar-see.in-session { background: transparent; }
+.xr.ar-see.in-session .xr-vp { visibility: hidden; }   /* the session draws the picture, this page only listens */
+.vr-tap .ar-note { border-left: 3px solid var(--signal); background: rgba(232, 87, 27, .14); color: #EFE8D2; padding: 8px 12px; text-align: left; }
+.ar-tap { background: #14170F; }
+.ar-tap [data-out] { position: absolute; left: 14px; top: 12px; }
+.ar-tap [data-simple] { margin-top: 2px; }
+.ar-other { color: #F2C48A; font-size: 15px; padding: 8px; }

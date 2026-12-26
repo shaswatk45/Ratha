@@ -49,6 +49,8 @@ export function healthColor(h) {
   if (h == null) return 'var(--ink-3)';
   return h >= 0.75 ? 'var(--ok)' : h >= 0.45 ? 'var(--amber)' : 'var(--red)';
 }
+/** The same colour for a 2D canvas, which does not take numbers. */
+export const healthCss = h => '#' + healthHex(h).toString(16).padStart(6, '0');
 export function healthHex(h, dark = false) {
   if (h >= 0.75) return dark ? 0x7db662 : 0x3f7d3a;
   if (h >= 0.45) return 0xd99a1e;

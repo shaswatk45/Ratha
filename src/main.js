@@ -13,10 +13,11 @@ import { registerVoice, toggleVoice, voiceSupported, speak, voiceCommands, setTT
 const setTheme = t => { document.documentElement.dataset.theme = t; prefs.set('theme', t); document.querySelector('meta[name=theme-color]').content = t === 'night' ? '#0E100A' : '#2B3319'; };
 setTheme(prefs.get('theme', 'field'));
 
-// ---------- /vr: straight into the headset ----------
-// https://<laptop>:5443/vr on a phone opens the hangar in stereo and nothing else; on a computer it shows the QR code for it.
-const quickVR = /^\/vr\/?$/.test(location.pathname);
-if (quickVR) { document.documentElement.classList.add('quick-vr'); history.replaceState(null, '', `/vr#/vr?quick=1${new URLSearchParams(location.search).get('vehicle') ? '&vehicle=' + new URLSearchParams(location.search).get('vehicle') : ''}`); }
+// ---------- /vr and /ar: straight into the headset ----------
+// https://<laptop>:5443/vr on a phone opens the VR base in stereo and nothing else, /ar the real room with a vehicle standing in it;
+// on a computer they show the QR code for it.
+const quickVR = /^\/(vr|ar)\/?$/.exec(location.pathname)?.[1] || '';
+if (quickVR) { const q = new URLSearchParams(location.search), more = ['vehicle', 'debug'].filter(k => q.get(k)).map(k => `&${k}=${encodeURIComponent(q.get(k))}`).join(''); document.documentElement.classList.add('quick-vr'); history.replaceState(null, '', `/${quickVR}#/${quickVR === 'ar' ? 'arvr' : 'vr'}?quick=1${more}`); }
 
 // ---------- shell ----------
 const groups = [...new Set(ROUTES.filter(r => !r.hidden).map(r => r.group))];
@@ -64,15 +65,15 @@ const openRouter = () => startRouter($('#main'), r => {
 });
 if (quickVR && !isPhone()) vrPoster(); else openRouter();
 
-/** The laptop side of /vr: a full-page code to scan. */
+/** The laptop side of /vr and /ar: a full-page code to scan. */
 async function vrPoster() {
-  const info = await api.get('/api/info').catch(() => null), url = info?.phoneUrl && info.phoneUrl + '/vr';
-  const box = el(`<div class="vr-poster"><div class="vr-poster-mark">RATHA VR</div>
+  const info = await api.get('/api/info').catch(() => null), ar = quickVR === 'ar', url = info?.phoneUrl && `${info.phoneUrl}/${quickVR}`;
+  const box = el(`<div class="vr-poster"><div class="vr-poster-mark">RATHA ${ar ? 'AR' : 'VR'}</div>
     ${url ? '<img data-q alt="QR code">' : ''}<div class="mono">${esc(url || 'No Wi-Fi address found. Connect the laptop to Wi-Fi and reload.')}</div>
-    <p>Scan with the phone (same Wi-Fi). Accept the certificate warning once, tap the screen, put the phone in the headset.</p>
-    <button class="btn sm" data-here>Open here instead</button></div>`);
+    <p>Scan with the phone (same Wi-Fi). Accept the certificate warning once, ${ar ? 'take the front cover off the headset, ' : ''}tap the screen, put the phone in the headset.</p>
+    <div class="row" style="gap:8px"><button class="btn sm" data-here>Open here instead</button><a class="btn sm" href="${ar ? '/vr' : '/ar'}">${ar ? 'Code for the VR base' : 'Code for AR in your room'}</a></div></div>`);
   document.body.appendChild(box);
-  box.querySelector('[data-here]').onclick = () => { box.remove(); location.href = '/#/vr'; };
+  box.querySelector('[data-here]').onclick = () => { box.remove(); location.href = ar ? '/#/arvr' : '/#/vr'; };
   if (url) box.querySelector('[data-q]').src = await QRCode.toDataURL(url, { margin: 1, width: 640, color: { dark: '#1E2117', light: '#ffffff' } });
 }
 
@@ -100,7 +101,7 @@ on('cast', m => {
   const p = m.payload || {};
   const label = p.proc ? 'Open procedure' : p.view === 'vr' ? 'Open in VR' : 'Open in AR';
   const target = p.view === 'vr' ? `vr?vehicle=${p.vehicle || ''}` : p.proc ? `procedure/${p.proc}${p.step != null ? '?step=' + p.step : ''}` : `ar?vehicle=${p.vehicle || ''}&comp=${p.comp || ''}`;
-  if (p.auto && currentRoute()?.path === 'ar') return;   // AR page follows casts itself
+  if (currentRoute()?.path === 'arvr' || (p.auto && currentRoute()?.path === 'ar')) return;   // the AR pages follow casts themselves
   toast({ title: `Cast from ${m.fromName}`, body: esc(p.label || 'Content shared to this device'), level: 'signal', timeout: 15000, action: { label, run: () => go(target) } });
 });
 

@@ -20,8 +20,10 @@ const SELECT = new Set(['keys:Enter', 'keys:NumpadEnter', 'keys:Space', 'keys:Se
 const PAD_BACK = new Set(['gamepad:1', 'gamepad:3', 'gamepad:8', 'gamepad:9', 'gamepad:16']);
 const IGNORE = new Set(['Eject', 'Power', 'Sleep', 'WakeUp', 'Unidentified']);                   // sent while the remote changes its mode
 
-/** `spray()` says whether holding the trigger does something of its own right now. */
-export function createRemote({ onSelect, onBack, onSeen, onRelease, spray = () => false }) {
+/** `spray()` says whether holding the trigger does something of its own right now. `hold`: a press only counts as a click once it is let go, so holding can mean something else:
+ *  `heldFor()` says for how many milliseconds the trigger has been down, `claim()` takes the press, which then is no click any more.
+ *  `mouse`: off where a mouse is just a mouse, as on a laptop. */
+export function createRemote({ onSelect, onBack, onSeen, onRelease, spray = () => false, hold = false, mouse: useMouse = true }) {
   let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* first use */ }
   const held = new Map(), r = { stick: { x: 0, y: 0 }, kind: null, triggers: saved.triggers || {}, turn: saved.turn || 0, learning: false, last: '', count: 0, autoWalk: 0, down: false, stickKinds: new Set(), stickWhat: '' };
   let icade = false, padDown = new Set(), mouse = { x: 0, y: 0, t: 0 }, at = null, on = false, padsKnown = new Set(), queue = [], flushAt = 0;
@@ -35,22 +37,22 @@ export function createRemote({ onSelect, onBack, onSeen, onRelease, spray = () =
   const stickSeen = (kind, what) => { r.stickWhat = what; if (r.stickKinds.has(kind)) return; r.stickKinds.add(kind); log(`stick works (${kind}): ${what}`); onSeen?.(kind, what, false, true); };
 
   // ---------- one trigger, pressed and let go once, however often the remote repeats itself ----------
-  const T = { id: null, t0: 0, last: 0, wait: false, walk: false, off: 0, clean: false }; let lastSelect = 0;
+  const T = { id: null, t0: 0, last: 0, up: 0, wait: false, walk: false, off: 0, clean: false }; let lastSelect = 0;
   const isTrigger = (kind, id) => (r.triggers[kind] ? r.triggers[kind] === id : SELECT.has(id) || (kind !== 'keys' && !PAD_BACK.has(id) && !/^mouse:/.test(id)));
   function press(kind, id) {
     const now = performance.now(), name = id.split(':')[1];
-    if (T.id === id && (now - T.last < 650 || r.down)) { clearTimeout(T.off); T.off = 0; T.last = now; return; }   // still the same press
+    if (T.id === id && (now - T.last < 650 || r.down)) { clearTimeout(T.off); T.off = T.up = 0; T.last = now; return; }   // still the same press
     if (IGNORE.has(name)) { log(`mode key: ${name}`); return; }
     seen(kind, id); lockMouse();
     if (r.learning && !BACK.has(name)) { r.triggers[kind] = id; r.learning = false; save(); onSeen?.(kind, id, true); return; }
     if (BACK.has(name) || !isTrigger(kind, id)) return onBack();
     if (now - lastSelect < 70) return; lastSelect = now;                                             // one press can arrive as a key and as a gamepad button
-    Object.assign(T, { id, t0: now, last: now, walk: false, wait: !r.stickKinds.has(kind) && !spray() }); r.down = true; r.count++;
+    Object.assign(T, { id, t0: now, last: now, up: 0, walk: false, wait: hold || (!r.stickKinds.has(kind) && !spray()) }); r.down = true; r.count++;
     if (!T.wait) onSelect();
   }
   function letGo(id, soon = false) {
     if (!r.down || (id && T.id !== id)) return; clearTimeout(T.off);
-    if (soon && !T.clean) { T.off = setTimeout(() => letGo(id), 90); return; }                       // it may be about to repeat
+    if (soon && !T.clean) { T.up = performance.now(); T.off = setTimeout(() => letGo(id), 90); return; }                       // it may be about to repeat
     r.down = false; T.id = null; const ms = performance.now() - T.t0; if (ms > 350) log(`held ${(ms / 1000).toFixed(1)} s${T.walk ? ', walking' : ''}`);
     if (T.wait && !T.walk) onSelect(); onRelease?.();
   }
@@ -59,7 +61,7 @@ export function createRemote({ onSelect, onBack, onSeen, onRelease, spray = () =
     if (!on || /input|textarea|select/i.test(e.target?.tagName || '') || e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.key)) return;
     let code = e.code && e.code !== 'Unidentified' ? e.code : BY_KEYCODE[e.keyCode] || (e.key && e.key !== 'Unidentified' ? e.key : 'code' + (e.keyCode || e.which || 0));
     if (code.length === 1) code = 'Key' + code.toUpperCase();
-    const down = e.type === 'keydown', id = 'keys:' + code; e.preventDefault(); e.stopPropagation();
+    const down = e.type === 'keydown', id = 'keys:' + code; e.preventDefault(); e.stopPropagation(); if (down && e.repeat && hold && !DIR[code] && !ICADE_UP[code] && !isTrigger('keys', id)) return;   // one long press goes back once
     if (ICADE_UP[code]) { if (down) { icade = true; held.delete(ICADE_UP[code]); seen('keys', code); } return; }
     if (DIR[code]) { if (down) { if (!held.has(code)) { seen('keys', code); stickSeen('keys', code); } held.set(code, DIR[code]); } else if (!icade || !/^Key/.test(code)) held.delete(code); return; }
     if (icade && ICADE_BTN_UP.has(code)) { if (down) letGo(); return; }
@@ -74,7 +76,7 @@ export function createRemote({ onSelect, onBack, onSeen, onRelease, spray = () =
   }
   r.lockMouse = lockMouse;
   function moved(e) {
-    if (!on || (e.pointerType && e.pointerType !== 'mouse')) return; if (!e.pointerType && performance.now() - (r.touched || -9999) < 1200) return;
+    if (!on || !useMouse || (e.pointerType && e.pointerType !== 'mouse')) return; if (!e.pointerType && performance.now() - (r.touched || -9999) < 1200) return;
     // the distance is worked out from the position: Android leaves movementX empty while no button is down
     let mx = e.movementX || 0, my = e.movementY || 0; if (!locked()) { const p = { x: e.screenX, y: e.screenY }; if (at) { mx = p.x - at.x; my = p.y - at.y; } else mx = my = 0; at = p; }
     const l = Math.hypot(mx, my); if (l < 0.5) { if (mouse.edge && e.type === 'pointermove') mouse.t = performance.now(); return; }   // pushed against the screen's edge
@@ -83,11 +85,11 @@ export function createRemote({ onSelect, onBack, onSeen, onRelease, spray = () =
     if (fresh) { r.kind = 'mouse'; r.last = 'move'; r.count++; log(`mouse: move ${mx.toFixed(1)},${my.toFixed(1)} buttons ${e.buttons} ${locked() ? 'taken' : 'free'} at ${Math.round(e.clientX)},${Math.round(e.clientY)}`); } stickSeen('mouse', 'cursor mode'); lockMouse();
   }
   function pointer(e) {
-    if (e.pointerType !== 'mouse') { r.touched = performance.now(); return; } if (!on) return;
+    if (e.pointerType !== 'mouse') { r.touched = performance.now(); return; } if (!on || !useMouse) return;
     if (e.type === 'pointerup') return letGo('mouse:' + e.button);
-    mouse.t = mouse.t || 1; if (e.target?.closest?.('button')) { seen('mouse', 'click'); return; } e.preventDefault(); e.stopPropagation(); if (mouse.t < performance.now() - 15000) mouse.t = performance.now() - 1000; press('mouse', 'mouse:' + e.button);
+    mouse.t = mouse.t || 1; if (e.target?.closest?.('button, a')) { seen('mouse', 'click'); return; } e.preventDefault(); e.stopPropagation(); if (mouse.t < performance.now() - 15000) mouse.t = performance.now() - 1000; press('mouse', 'mouse:' + e.button);
   }
-  const wheel = e => { if (!on) return; e.preventDefault(); mouse = { x: 0, y: e.deltaY < 0 ? 1 : -1, t: performance.now() + 250, edge: false }; seen('mouse', 'wheel'); stickSeen('mouse', 'wheel'); };
+  const wheel = e => { if (!on || !useMouse) return; e.preventDefault(); mouse = { x: 0, y: e.deltaY < 0 ? 1 : -1, t: performance.now() + 250, edge: false }; seen('mouse', 'wheel'); stickSeen('mouse', 'wheel'); };
   const L = [['keydown', key], ['keyup', key], ['pointerdown', pointer], ['pointerup', pointer], ['pointermove', moved], ['mousemove', moved]];
   L.forEach(([t, f]) => addEventListener(t, f, true)); addEventListener('wheel', wheel, { capture: true, passive: false });
   const pad = e => { log(`gamepad connected: ${e.gamepad.id} | mapping "${e.gamepad.mapping}" | ${e.gamepad.axes.length} axes, ${e.gamepad.buttons.length} buttons`); onSeen?.('gamepad', e.gamepad.id, false); };
@@ -129,12 +131,13 @@ export function createRemote({ onSelect, onBack, onSeen, onRelease, spray = () =
     if (r.autoWalk && (x || y !== r.autoWalk)) r.autoWalk = 0;
     // while the remote is in a mode whose stick the browser never gets to see, holding the trigger walks
     if (r.down && T.id.startsWith('keys:') && !T.off && t - T.last > 1500 && T.clean) letGo();       // the release got lost
-    if (r.down && T.wait && !x && !y && t - T.t0 > 380) { T.walk = true; y = 1; }
+    if (!hold && r.down && T.wait && !x && !y && t - T.t0 > 380) { T.walk = true; y = 1; }
     const a = T.walk && r.down ? 0 : (r.turn * Math.PI) / 2, l = Math.max(1, Math.hypot(x, y)); x /= l; y /= l;
     r.stick.x = x * Math.cos(a) - y * Math.sin(a); r.stick.y = x * Math.sin(a) + y * Math.cos(a);
     return r.stick;
   };
-  r.enable = v => { on = v; if (!v) { held.clear(); r.autoWalk = 0; r.live = false; T.wait = false; letGo(); if (locked()) document.exitPointerLock(); } };
+  r.heldFor = () => (r.down ? (T.up || performance.now()) - T.t0 : 0); r.claim = () => { T.walk = true; };
+  r.enable = v => { on = v; if (!v) { held.clear(); r.autoWalk = 0; r.live = false; T.wait = false; clearTimeout(T.off); letGo(); if (locked()) document.exitPointerLock(); } };
   /** The next button pressed becomes the trigger. */
   r.learn = () => { r.learning = true; };
   /** For remotes that are held sideways: turns "forward" by a quarter. */

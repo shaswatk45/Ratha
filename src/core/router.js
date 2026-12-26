@@ -11,6 +11,7 @@ export const ROUTES = [
   { path: 'procedure',  num: '05', title: 'Procedure',            icon: 'list-checks',      hidden: true,         tm: 'TC 9-RATHA · TASK',            load: () => import('../pages/procedure.js') },
   { path: 'challenge',  num: '06', title: 'Fault-Finding Drill',  icon: 'crosshair',        group: 'Training',   tm: 'TC 9-RATHA · COLLECTIVE DRILL', load: () => import('../pages/challenge.js') },
   { path: 'ar',         num: '07', title: 'AR Field Mode',        icon: 'scan-line',        group: 'Extended Reality', tm: 'XR-1 · AUGMENTED REALITY', full: true, load: () => import('../pages/ar.js') },
+  { path: 'arvr',       num: '07', title: 'AR in the Headset',    icon: 'scan-line',        hidden: true, full: true, tm: 'XR-1 · AUGMENTED REALITY', load: () => import('../pages/arvr.js') },
   { path: 'vr',         num: '08', title: 'VR Maintenance Bay',   icon: 'glasses',          group: 'Extended Reality', tm: 'XR-2 · VIRTUAL REALITY', full: true, load: () => import('../pages/vr.js') },
   { path: 'vibration',  num: '09', title: 'Vibration Lab',        icon: 'audio-waveform',   group: 'Extended Reality', tm: 'XR-3 · LIVE SENSOR ANALYTICS', load: () => import('../pages/vibration.js') },
   { path: 'sensor',     num: '09', title: 'Phone Sensor Node',    icon: 'smartphone',       hidden: true,         tm: 'XR-3 · SENSOR NODE',          load: () => import('../pages/sensor.js') },
@@ -47,7 +48,9 @@ export function startRouter(container, onRoute) {
     try {
       const mod = await route.load();
       if (my !== seq) return;
-      cleanup = (await mod.mount(page, { params, query })) || null;
+      const end = (await mod.mount(page, { params, query })) || null;
+      if (my !== seq) { end?.(); return; }   // left while it was still loading: the page that is open now keeps its own clean-up
+      cleanup = end;
     } catch (e) {
       console.error(e);
       page.innerHTML = `<div class="plate"><div class="plate-b"><b>Module failed to load.</b><pre class="mono" style="white-space:pre-wrap">${String(e.stack || e)}</pre></div></div>`;

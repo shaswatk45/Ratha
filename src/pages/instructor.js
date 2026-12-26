@@ -149,7 +149,7 @@ export async function mount(page) {
   const offF = on('fleet', renderSim);
   subscribe('progress', true);
   renderDevices(); renderSim(); renderProg();
-  await Promise.all([loadTruth(), loadResults(), loadDefects()]);
+  Promise.all([loadTruth(), loadResults(), loadDefects()]);   // not awaited: the router gets the clean-up below at once
   const ti = setInterval(loadTruth, 6000);
   return () => { clearInterval(ti); subscribe('progress', false); offP(); offR(); offD(); offPres(); offF(); };
 }

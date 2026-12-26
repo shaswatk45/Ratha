@@ -244,7 +244,7 @@ function canvasTexture(w, h, draw) {
 }
 
 /** What shiny surfaces reflect: a dim hall with bright roof lights and daylight from the door. */
-function environment(renderer) {
+export function environment(renderer) {
   const s = new THREE.Scene(), put = (w, h, color, k, at, rot) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(...at); m.rotation.set(...rot); s.add(m); };
   s.add(new THREE.Mesh(new THREE.BoxGeometry(46, 10, 30), new THREE.MeshBasicMaterial({ color: 0x4a4634, side: THREE.BackSide })));
   put(46, 30, 0x9a8a6c, 0.8, [0, -4.9, 0], [-Math.PI / 2, 0, 0]);
