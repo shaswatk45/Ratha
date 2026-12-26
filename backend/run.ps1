@@ -1,4 +1,4 @@
-# Starts the C# backend on http://localhost:5173 (status page: /backend). Needs a .NET 8+ SDK; the one inside Unity 6 works too.
+# Starts the C# backend on http://localhost:5173 (status page: /backend). Needs the .NET 8 SDK; the one inside Unity 6 works too.
 # -Test runs the parity test instead: the C# AI and simulator against the JavaScript reference.
 param([switch]$Test)
 $ErrorActionPreference = 'Stop'
@@ -6,7 +6,7 @@ $env:DOTNET_CLI_TELEMETRY_OPTOUT = 1
 $env:DOTNET_NOLOGO = 1
 $dotnet = $null
 if (Get-Command dotnet -ErrorAction SilentlyContinue) {
-    if (dotnet --list-sdks | Where-Object { [int]($_.Split('.')[0]) -ge 8 }) { $dotnet = 'dotnet' }
+    if (dotnet --list-sdks | Where-Object { [int]($_.Split('.')[0]) -eq 8 }) { $dotnet = 'dotnet' }
 }
 if (-not $dotnet) {
     $dotnet = Get-ChildItem "$env:ProgramFiles\Unity\Hub\Editor\*\Editor\Data\DotNetSdk\dotnet.exe" -ErrorAction SilentlyContinue |

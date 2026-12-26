@@ -42,7 +42,7 @@
 .toolbar { position: absolute; left: 16px; bottom: 16px; }
 .tip { position: absolute; background-color: #1E2117; color: #F6F1E3; padding: 4px 8px; font-size: 13px; }
 .toast { position: absolute; top: 16px; left: 16px; background-color: #1E2117; color: #F6F1E3; padding: 10px 14px; font-size: 15px; border-left-width: 4px; border-left-color: #E8571B; }
-.immersive .rail, .immersive .top, .immersive .panel, .immersive .overlay { display: none; }
+.wide .rail, .wide .top, .wide .panel, .immersive .rail, .immersive .top, .immersive .panel, .immersive .overlay { display: none; }
 
 /* ---------- cards ---------- */
 .plate { background-color: #F6F1E3; border-width: 1px; border-color: #B8AE92; margin-bottom: 10px; }
@@ -139,3 +139,22 @@
 .caption-title { -unity-font-definition: resource("Fonts/BigShouldersStencil-Black"); font-size: 30px; color: #EDE6D3; }
 .caption-hint { -unity-font-definition: resource("Fonts/IBMPlexMono-Medium"); font-size: 12px; color: #A6A488; }
 .caption-text { font-size: 21px; color: #EDE6D3; white-space: normal; margin-top: 4px; }
+
+/* ---------- command base ---------- */
+.base-loading { position: absolute; left: 0; right: 0; top: 46%; -unity-text-align: middle-center; font-size: 34px; color: #1E2117; -unity-font-definition: resource("Fonts/BigShouldersStencil-Black"); }
+.base-hints { position: absolute; left: 0; right: 0; bottom: 10px; align-items: center; }
+.base-hints .mono { background-color: rgba(30, 33, 23, 0.82); color: #EDE6D3; padding: 5px 14px; white-space: normal; -unity-text-align: middle-center; }
+.base-prompt { position: absolute; left: 0; right: 0; bottom: 54px; flex-direction: row; justify-content: center; align-items: center; }
+.base-prompt-name { background-color: #1E2117; color: #F6F1E3; padding: 8px 14px; margin-bottom: 4px; font-size: 18px; -unity-font-definition: resource("Fonts/BarlowCondensed-SemiBold"); }
+.base-prompt .pill { background-color: #F6F1E3; padding: 0 6px 0 10px; margin: 0 6px 4px 0; height: 37px; }
+.base-hud { position: absolute; right: 18px; top: 16px; width: 250px; background-color: rgba(30, 33, 23, 0.85); border-left-width: 4px; border-left-color: #E8571B; padding: 6px 14px 10px 14px; }
+.base-hud .mono { color: #D8D2B8; }
+.base-hud-big { font-size: 40px; color: #EDE6D3; -unity-font-definition: resource("Fonts/BigShouldersStencil-Black"); }
+.base-reload { margin-top: 6px; height: 7px; flex-grow: 0; background-color: #4A4D3F; }
+.base-reload .bar-fill { height: 7px; background-color: #E8571B; }
+.base-message { position: absolute; left: 18px; top: 16px; max-width: 520px; background-color: rgba(30, 33, 23, 0.9); border-left-width: 6px; border-left-color: #E8571B; padding: 8px 18px 12px 16px; }
+.base-message-text { font-size: 17px; color: #EDE6D3; white-space: normal; }
+.base-result { position: absolute; left: 18px; bottom: 110px; width: 380px; background-color: #F6F1E3; border-width: 1px; border-color: #B8AE92; border-left-width: 6px; border-left-color: #E8571B; padding: 10px 14px; }
+.base-cross { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-width: 2px; border-radius: 7px; border-color: rgba(237, 230, 211, 0.85); }
+.base-cross.hot { border-color: #FF6A24; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 10px; }
+.base-map { height: 372px; background-color: #DCD5B9; margin-bottom: 8px; overflow: hidden; }

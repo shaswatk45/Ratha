@@ -35,6 +35,7 @@ namespace Ratha
         public static void Start(string url)
         {
             Url = url.TrimEnd('/');
+            if (!Url.StartsWith("http")) Url = "http://" + Url;
             _stop = new CancellationTokenSource();
             _ = Listen(_stop.Token);
         }
@@ -56,6 +57,15 @@ namespace Ratha
         }
 
         // ---------- live feed ----------
+        private static readonly HashSet<string> Topics = new HashSet<string>();
+
+        /// <summary>Asks for (or stops) an extra feed. Asked again by itself after a lost connection.</summary>
+        public static void Subscribe(string topic, bool on)
+        {
+            if (on) Topics.Add(topic); else Topics.Remove(topic);
+            Send(Node.Obj("type", "sub", "topic", topic, "on", on));
+        }
+
         /// <summary>Sends one WebSocket message; dropped when offline.</summary>
         public static void Send(string json)
         {
@@ -80,9 +90,10 @@ namespace Ratha
                 try
                 {
                     using var ws = _ws = new ClientWebSocket();
-                    await ws.ConnectAsync(new Uri(Url.Replace("http", "ws") + "/ws"), stop);
+                    await ws.ConnectAsync(new Uri("ws" + Url.Substring(4) + "/ws"), stop);
                     SetOnline(true);
                     Send(Node.Obj("type", "hello", "name", "Unity bay", "role", "trainee", "device", "unity"));
+                    foreach (var topic in Topics) Send(Node.Obj("type", "sub", "topic", topic, "on", true));
                     using var message = new MemoryStream();
                     while (true)
                     {
@@ -94,7 +105,9 @@ namespace Ratha
                             message.Write(chunk, 0, r.Count);
                         } while (!r.EndOfMessage);
                         if (r.MessageType == WebSocketMessageType.Close) break;
-                        Handle(Node.Parse(Encoding.UTF8.GetString(message.GetBuffer(), 0, (int)message.Length)));
+                        // a mistake while a page draws the news is reported, but does not cost the connection
+                        try { Handle(Node.Parse(Encoding.UTF8.GetString(message.GetBuffer(), 0, (int)message.Length))); }
+                        catch (Exception e) { Debug.LogException(e); }
                     }
                 }
                 catch (Exception e) when (!stop.IsCancellationRequested)

@@ -38,6 +38,9 @@ namespace Ratha
             World.gameObject.SetActive(false);
         }
 
+        /// <summary>False once another page has been opened, for example while an answer was on its way.</summary>
+        protected bool IsOpen => World.gameObject.activeSelf;
+
         protected virtual void Enter() { }
         protected virtual void Leave() { }
         public virtual void Tick() { }
@@ -76,6 +79,7 @@ namespace Ratha
     /// Entry point. The whole app is built from code, so any scene works. Command line:
     ///   -server http://host:port   backend address (default http://localhost:5173)
     ///   -quality high|standard     graphics level (default: chosen from the graphics card)
+    ///   -page name                 first page: base (default), fleet, twin, diagnose or bay
     ///   -present                   start in presenter mode (Presenter.cs)
     ///   -tour folder               self-test: opens every page, saves screenshots, checks clicking, then quits (Tour.cs)
     /// </summary>
@@ -84,9 +88,21 @@ namespace Ratha
         public static readonly Color Paper = new Color32(0xE4, 0xDC, 0xC5, 255);
 
         public Rig Rig { get; private set; }
+        public Light Sun { get; private set; }
+        /// <summary>The self-test is running: the base starts no events by itself and ignores the keyboard.</summary>
+        public bool Unattended { get; private set; }
         public PanelSettings PanelSettings { get; private set; }
         public string VehicleId { get; set; } = "B01";
-        public Node Vehicle => Backend.Fleet["vehicles"].Items.FirstOrDefault(v => v["id"].Str == VehicleId);
+        public Node Vehicle
+        {
+            get
+            {
+                if (_vehicleIn == Backend.Fleet && _vehicleId == VehicleId) return _vehicle;   // asked several times per frame
+                (_vehicleIn, _vehicleId) = (Backend.Fleet, VehicleId);
+                return _vehicle = Backend.Fleet["vehicles"].Items.FirstOrDefault(v => v["id"].Str == VehicleId);
+            }
+        }
+        private Node _vehicle, _vehicleIn; private string _vehicleId;
 
         private VisualElement _root, _stage, _panel, _rail, _led;
         private Label _title, _figure, _clock, _online, _toast, _tip;
@@ -110,9 +126,9 @@ namespace Ratha
             SetQuality(Argument("-quality"));
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
             RenderSettings.ambientLight = new Color(0.62f, 0.60f, 0.55f);
-            foreach (var c in FindObjectsByType<Camera>(FindObjectsSortMode.None)) Destroy(c.gameObject);
-            foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None)) Destroy(l.gameObject);
-            var sun = new GameObject("Sun").AddComponent<Light>();
+            foreach (var c in FindObjectsByType<Camera>()) Destroy(c.gameObject);
+            foreach (var l in FindObjectsByType<Light>()) Destroy(l.gameObject);
+            var sun = Sun = new GameObject("Sun").AddComponent<Light>();
             sun.type = LightType.Directional;
             sun.color = new Color(1f, 0.96f, 0.88f);
             sun.intensity = 1.05f;
@@ -129,6 +145,8 @@ namespace Ratha
             Sound.Attach(_root);
             Rig.Clicked += ray => _page?.Clicked(ray);
 
+            Unattended = Argument("-tour") != null;
+            _pages["base"] = new BasePage(this);
             _pages["fleet"] = new FleetPage(this);
             _pages["twin"] = new TwinPage(this);
             _pages["diagnose"] = new DiagnosePage(this);
@@ -142,7 +160,7 @@ namespace Ratha
             Backend.AlertsChanged += OnAlerts;
             Backend.OnlineChanged += OnOnline;
             Backend.Start(Argument("-server") ?? "http://localhost:5173");
-            Go("fleet");
+            Go(Argument("-page") ?? "base");
             OnOnline();
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-present") >= 0) StartCoroutine(PresentWhenOnline());
             if (Argument("-tour") is string folder) StartCoroutine(Tour(folder));
@@ -178,7 +196,8 @@ namespace Ratha
             QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
             QualitySettings.antiAliasing = high ? 8 : 4;
             QualitySettings.shadowResolution = high ? ShadowResolution.VeryHigh : ShadowResolution.High;
-            QualitySettings.shadowDistance = high ? 90 : 45;
+            QualitySettings.shadowDistance = high ? 110 : 80;   // the fleet is viewed from 55 m
+            QualitySettings.lodBias = high ? 2 : 1;
             QualitySettings.shadowCascades = high ? 4 : 2;
             // high: as many frames as the screen shows (144 Hz panels are common on gaming laptops)
             Application.targetFrameRate = high ? Mathf.Clamp((int)System.Math.Round(Screen.currentResolution.refreshRateRatio.value), 60, 240) : 60;
@@ -186,13 +205,20 @@ namespace Ratha
         }
 
         /// <summary>A UI document styled with the app's sheet.</summary>
-        public static VisualElement NewDocument(string name, PanelSettings settings)
+        public static VisualElement NewDocument(string name, PanelSettings settings) => NewDocument(name, settings, out _);
+        public static VisualElement NewDocument(string name, PanelSettings settings, out UIDocument doc)
         {
             var go = new GameObject(name);
             go.SetActive(false);   // the document needs its settings before it is enabled
-            var doc = go.AddComponent<UIDocument>();
+            doc = go.AddComponent<UIDocument>();
             doc.panelSettings = settings;
             go.SetActive(true);
+            return Dress(doc);
+        }
+
+        /// <summary>Gives a document that was just switched on the app's styles; its old content is gone by then.</summary>
+        public static VisualElement Dress(UIDocument doc)
+        {
             doc.rootVisualElement.styleSheets.Add(Resources.Load<StyleSheet>("Ratha"));
             doc.rootVisualElement.AddToClassList("root");
             return doc.rootVisualElement;
@@ -234,6 +260,7 @@ namespace Ratha
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             Tip(null);
+            if (id == "base") StopStory();   // the story never goes there, and both use the Space key
             _page?.Close();
             _page = _pages[id];
             _title.text = _page.Title.ToUpperInvariant();
@@ -247,6 +274,8 @@ namespace Ratha
 
         /// <summary>Hides everything but the 3D view, for the headset mode.</summary>
         public void SetImmersive(bool on) => _root.EnableInClassList("immersive", on);
+        /// <summary>Hides the panels but keeps the labels over the 3D view.</summary>
+        public void SetWide(bool on) => _root.EnableInClassList("wide", on);
 
         public void Toast(string text)
         {

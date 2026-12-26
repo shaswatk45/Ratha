@@ -61,7 +61,8 @@ TOOLS, OPTIONAL
   winget install --id Unity.UnityHub -e
   I sign in to Unity Hub myself (free account) and accept the free Personal licence. Install exactly 6000.6.10f1: if the
   Hub does not list it, find it at https://unity.com/releases/editor/archive . Windows building is included; no Android, iOS
-  or WebGL module is needed. Plan for at least 15 GB of free space. Tell me before starting this large download.
+  or WebGL module is needed. Plan for at least 15 GB of free space. Keep the Hub open and signed in: without the licence it
+  provides, the editor closes right after starting ("No valid Unity Editor license found"). Tell me before starting this large download.
 - Claude API access: better answers from the "copilot". Everything works without it.
 
 STEP 1, THE CODE. Use a folder that is NOT inside OneDrive.
@@ -87,13 +88,14 @@ STEP 4, START EVERYTHING
   - Invoke-RestMethod http://localhost:5173/api/info   returns data and a phoneUrl
   - http://localhost:5173/backend   the C# backend's live status page opens
   - http://localhost:5173           the web app opens
-  - the Unity app shows "C# BACKEND ONLINE" at the top right and 12 vehicles
+  - the Unity app shows "C# BACKEND ONLINE" at the top right and opens on the command base: a hall with tanks. Its buttons
+    "Drive a tank", "Fire on the range" and "Fly the helicopter" work, and E or Esc gets out of each of them at once
   Later starts are the same command and take seconds.
 
 STEP 5, SELF-TESTS
   npm.cmd test                  expect: 11 passed, 0 failed
   npm.cmd run backend:test      expect: 8377 values compared, 0 different
-  Optional, takes about 3 minutes and moves through the Unity app by itself, with the backend running:
+  Optional, takes about 5 minutes and moves through the Unity app by itself, with the backend running:
   Start-Process .\RATHA-Unity-Windows\RATHA.exe -ArgumentList '-tour','C:\dev\ratha-check' -Wait
   Get-Content C:\dev\ratha-check\report.txt -Tail 1      expect: ALL PASS
 
@@ -120,13 +122,14 @@ STEP 7, THE BLUETOOTH REMOTE (optional)
 STEP 8, OPTIONAL: OPEN IT IN THE UNITY EDITOR
   In Unity Hub: Add, Add project from disk, choose C:\dev\Ratha\unity , open it with 6000.6.10f1. The first opening takes several
   minutes. Do not accept an upgrade to another Unity version. Main.unity is empty on purpose: App.cs builds everything
-  when Play is pressed. Menu RATHA > Live data shows live backend data, RATHA > Preview shows a vehicle without playing.
+  when Play is pressed. The whole command base is shown in the Scene and Game views before that, as an unsaved preview.
+  Start the backend, then press Play. Menu RATHA > Live data shows live backend data, RATHA > Preview changes what is shown.
   To rebuild the exe, close the editor and run:
   powershell -ExecutionPolicy Bypass -File unity\build.ps1
   The result is %USERPROFILE%\RathaUnity\Build\RATHA.exe and start.bat uses it from then on.
 
 DEMO ORDER
-  1. .\start.bat   2. Unity app: press F5, then Space for each scene (Esc stops)   3. http://localhost:5173/backend to show the
+  1. .\start.bat   2. Unity app: on the command base drive a tank, fire on the range, fly the helicopter; then press F5, then Space for each scene (Esc stops)   3. http://localhost:5173/backend to show the
   C# backend working   4. http://localhost:5173/vr , scan with the phone, Enter VR.
   Do one full run the day before. After the first run, laptop and phone need the same network but no internet (only hand
   gestures, voice input and the optional Claude answers use it).
@@ -201,13 +204,17 @@ The C# backend and the Node server are interchangeable: same REST and WebSocket 
 
 ### Unity app
 
-| Fleet | Digital twin |
+It opens on the **command base**: the same place as in the WebXR version, walkable, with the fleet's live status on the vehicles.
+
+| | |
 |---|---|
+| ![Hall of the command base](unity/Screenshots/base-hall.jpg) | ![Firing range](unity/Screenshots/base-range.jpg) |
+| ![Flying the helicopter](unity/Screenshots/base-helicopter.jpg) | ![Drone scanning a tank](unity/Screenshots/base-drone.jpg) |
 | ![Fleet page](unity/Screenshots/fleet.jpg) | ![Digital twin page](unity/Screenshots/twin.jpg) |
 | ![Diagnosis page](unity/Screenshots/diagnose.jpg) | ![Maintenance bay](unity/Screenshots/bay.jpg) |
 | ![Presenter mode](unity/Screenshots/presenter.jpg) | ![What-if on a sensor](unity/Screenshots/whatif.jpg) |
 
-Needs Unity 6 (6000.6.10f1) with Windows build support. No Asset Store content or audio files are used: models are generated from code, and sounds are computed at start-up.
+Needs Unity 6 (6000.6.10f1) with Windows build support. No Asset Store content or audio files are used: models are generated from code (`npm run export-unity` writes the shapes of the web version for Unity), and sounds are computed at start-up.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File unity/build.ps1
@@ -217,16 +224,19 @@ A ready-to-run build is on the [Releases page](https://github.com/shaswatk45/Rat
 
 | Page | What it does |
 |---|---|
+| **Command base** | Hall, yard, tank parade, control tower, helipad, firing range and ring road. Drive any vehicle (one that the AI rates as faulty runs in limp mode until it is repaired), fire at targets, fly the helicopter or take its guided tour, put out an engine fire, have a drone scan a vehicle and read the AI's finding. Events: convoy, scramble, flypast, dust storm, salvo, night |
 | **Fleet** | All 12 vehicles in 3D with live status, readiness, alert log and simulation speed |
 | **Digital twin** | Health heat-map, x-ray, exploded view, clickable components, fault probabilities, evidence, RUL chart, fault injection. *Sensors* tab: live chart per sensor and a **what-if** slider that re-runs the AI. *Ask + phone* tab: questions in plain words, send the vehicle to phone AR or the phone VR headset, live vibration from the phone |
 | **Diagnose** | Crew complaint in plain words, most useful question, best next tests, work order |
 | **Maintenance bay** | First-person workshop. Do any of the 10 procedures by clicking the parts, guided or assessed; finishing the right one repairs the vehicle. *Headset view* draws both eyes side by side and selects by gaze |
 
+**Command base keys**: W A S D or arrows move, Shift runs, mouse drag looks round, **E** uses or gets in, **E or Esc gets out at any moment**. In a tank: drag the mouse to aim (after F the mouse aims directly), Space or click fires, C changes the view. In the helicopter: Space climbs, Shift descends, T hands over to the guided tour and back. F full view, H headset view, N night. Next to a fleet vehicle: I digital twin, R repair, G drone scan.
+
 **Presenter mode** (F5, or start with `-present`): a seven-scene story on the live backend. A fault develops, the AI finds and explains it, the crew's words confirm it, the vehicle is repaired and readiness recovers. Space or a clicker's Page Down goes on, Esc stops.
 
-**In the Unity editor**: a vehicle is shown in the Scene view and Hierarchy without pressing Play, grouped by assembly (*RATHA > Preview* changes it). Select a part to see what it is in the Inspector. *RATHA > Live data* opens a window with live health, sensors and AI diagnosis from the backend.
+**In the Unity editor**: the whole command base is shown in the Scene view, Game view and Hierarchy without pressing Play. Select a vehicle and move the *Machine* sliders in the Inspector: turret, gun, hatch, engine deck, lights. *RATHA > Preview* switches to one vehicle, grouped by assembly. *RATHA > Live data* opens a window with live health, sensors and AI diagnosis from the backend.
 
-Graphics are set from the graphics card: a dedicated GPU gets the high setting (8× anti-aliasing, 4 shadow cascades, frame rate matched to the screen); `-quality high|standard` overrides it. `RATHA.exe -tour <folder>` runs the self-test: it saves a screenshot of every page, works through a procedure with pointer clicks and checks that every part of every procedure can be clicked on each vehicle type.
+Graphics are set from the graphics card: a dedicated GPU gets the high setting (8× anti-aliasing, 4 shadow cascades, frame rate matched to the screen); `-quality high|standard` overrides it. `-page fleet` (or `twin`, `diagnose`, `bay`) opens another page first. `RATHA.exe -tour <folder>` runs the self-test: it drives, fires and flies on the base, saves a screenshot of every page, works through a procedure with pointer clicks and checks that every part of every procedure can be clicked on each vehicle type.
 
 ### Optional: LLM copilot
 

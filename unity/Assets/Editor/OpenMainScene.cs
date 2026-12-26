@@ -1,4 +1,4 @@
-﻿using UnityEditor;
+using UnityEditor;
 using UnityEditor.SceneManagement;
 
 /// <summary>
@@ -8,13 +8,14 @@ using UnityEditor.SceneManagement;
 [InitializeOnLoad]
 public static class OpenMainScene
 {
-    static OpenMainScene()
+    static OpenMainScene() => EditorApplication.update += Open;
+
+    private static void Open()
     {
-        EditorApplication.delayCall += () =>
-        {
-            if (EditorApplication.isPlayingOrWillChangePlaymode || UnityEngine.Application.isBatchMode) return;
-            if (string.IsNullOrEmpty(EditorSceneManager.GetActiveScene().path) && System.IO.File.Exists("Assets/Main.unity"))
-                EditorSceneManager.OpenScene("Assets/Main.unity");
-        };
+        if (EditorApplication.isCompiling || EditorApplication.isUpdating) return;
+        EditorApplication.update -= Open;
+        if (EditorApplication.isPlayingOrWillChangePlaymode || UnityEngine.Application.isBatchMode) return;
+        var scene = EditorSceneManager.GetActiveScene();
+        if (string.IsNullOrEmpty(scene.path) && !scene.isDirty && System.IO.File.Exists("Assets/Main.unity")) EditorSceneManager.OpenScene("Assets/Main.unity");
     }
 }

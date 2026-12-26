@@ -17,6 +17,7 @@ namespace Ratha
         private readonly TextField _complaint = new TextField { multiline = true, value = "" };
         private readonly VisualElement _head = Ui.Box(""), _results = Ui.Box("");
         private string _vehicle;
+        private int _asked; private bool _failed;
 
         public DiagnosePage(App app) : base(app, "Diagnose", "Fig 3 · Suspect component")
         {
@@ -31,6 +32,7 @@ namespace Ratha
         protected override void Enter()
         {
             App.Rig.Orbit(new Vector3(0, 1.2f, 0), 17, 215, 22, jump: true);
+            ShowVehicle();
             if (_vehicle != App.VehicleId) Restart(); else Load();
         }
 
@@ -46,7 +48,7 @@ namespace Ratha
 
         protected override void ViewCreated() { View.SetGhost(true); View.Exploded = true; }
 
-        public override void FleetChanged() { if (!View) Restart(); }
+        public override void FleetChanged() { if (!View) Restart(); else if (_failed) Load(); }   // the backend is back
 
         /// <summary>True once the ranked faults are on screen.</summary>
         public bool Answered => _results.childCount > 1;
@@ -57,11 +59,13 @@ namespace Ratha
 
         private void Load() => Run(async () =>
         {
-            var id = App.VehicleId;
+            var id = App.VehicleId; int mine = ++_asked; _failed = false;
             if (_results.childCount == 0) _results.Add(Ui.Text("Analysing…", "dim"));
             var evidence = "{" + string.Join(",", _evidence.Select(e => $"\"{e.Key}\":{(e.Value ? "true" : "false")}")) + "}";
-            var d = await Backend.Post("/api/diagnose", Node.Obj("vehicle", id, "complaint", _complaint.value, "evidence", new Node.Raw(evidence)));
-            if (id == App.VehicleId) Render(d);
+            Node d = null;
+            try { d = await Backend.Post("/api/diagnose", Node.Obj("vehicle", id, "complaint", _complaint.value, "evidence", new Node.Raw(evidence))); }
+            finally { if (mine == _asked) _failed = d == null; }
+            if (IsOpen && mine == _asked && id == App.VehicleId) Render(d);   // only the newest answer counts
         });
 
         private void Render(Node d)

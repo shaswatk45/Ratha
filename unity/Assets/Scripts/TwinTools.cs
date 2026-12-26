@@ -204,7 +204,7 @@ namespace Ratha
         {
             Backend.Motion -= OnMotion;
             if (on) Backend.Motion += OnMotion;
-            Backend.Send(Node.Obj("type", "sub", "topic", "motion", "on", on));
+            Backend.Subscribe("motion", on);
         }
 
         private void OnMotion(Node m)

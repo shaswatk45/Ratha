@@ -24,6 +24,7 @@ namespace Ratha
         private bool? _enclosed;      // whether the step's part is hidden from everywhere; null until needed
         private readonly VisualElement _toolbar = Ui.Box("toolbar"), _content = Ui.Box("");
         private VisualElement _board;  // drawn on the wall screen
+        private UIDocument _screen;    // switched off while the bay is closed
         private Transform _reticle, _pointer;
         private VehicleView.Piece _gazed;
         private float _gazeStart;
@@ -67,7 +68,8 @@ namespace Ratha
             settings.scaleMode = PanelScaleMode.ConstantPixelSize;
             settings.clearColor = true;
             _board = Ui.Box("board");
-            App.NewDocument("Wall screen", settings).Add(_board);
+            App.NewDocument("Wall screen", settings, out _screen);
+            _screen.gameObject.SetActive(false);
             Scenery.Block(World, new Vector3(0, 3.35f, d - 0.14f), new Vector3(6.1f, 2.95f, 0.06f), dark);
             var screen = GameObject.CreatePrimitive(PrimitiveType.Quad);
             Object.Destroy(screen.GetComponent<Collider>());
@@ -90,13 +92,15 @@ namespace Ratha
 
         protected override void Enter()
         {
+            if (!_screen.gameObject.activeSelf) { _screen.gameObject.SetActive(true); App.Dress(_screen).Add(_board); }
             _proc = null;
             ShowVehicle();
+            if (View) { View.ResetParts(); Prepare(); }   // a procedure left half done may have taken parts off
             StandBack();
             Render();
         }
 
-        protected override void Leave() { if (App.Rig.Stereo) ToggleHeadset(); }
+        protected override void Leave() { if (App.Rig.Stereo) ToggleHeadset(); _screen.gameObject.SetActive(false); }
 
         protected override void ViewCreated() { View.Exploded = true; Prepare(); }
 
@@ -191,10 +195,12 @@ namespace Ratha
 
         /// <summary>True when nothing is moving any more and the trainee stands where asked.</summary>
         public bool Settled => View && View.Settled && _goTo == null;
+        public bool Whole => View && View.Whole;
 
         // ---------- procedure ----------
         public void Begin(string proc, bool assess)
         {
+            if (!View) { App.Toast("Waiting for the C# backend"); return; }
             _proc = Kb.Procedure(proc);
             _assess = assess;
             _step = _errors = _firstTry = 0;

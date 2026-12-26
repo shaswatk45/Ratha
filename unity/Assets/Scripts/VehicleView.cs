@@ -91,12 +91,13 @@ namespace Ratha
             internal Color Base;
             internal Renderer Body, Edges;
             internal Vector3 Moved, MoveTarget;   // offset from being removed
-            internal bool Hot;
+            internal bool Hot, Ghost;
         }
 
         private Model _model;
         private readonly List<Piece> _pieces = new List<Piece>();
         private float _explode;
+        private bool _still;
         public bool Exploded { get; set; }
         /// <summary>True when no part is still moving.</summary>
         public bool Settled { get; private set; }
@@ -138,7 +139,9 @@ namespace Ratha
             {
                 var outer = m.Meshes.Where(d => d.Comp == "hull" || d.Comp == "running").ToArray();
                 m.Merged = new Mesh { indexFormat = IndexFormat.UInt32 };
-                m.Merged.CombineMeshes(outer.Select(d => new CombineInstance { mesh = Tinted(d), transform = Matrix4x4.identity }).ToArray());
+                var tinted = outer.Select(d => new CombineInstance { mesh = Tinted(d), transform = Matrix4x4.identity }).ToArray();
+                m.Merged.CombineMeshes(tinted);
+                foreach (var t in tinted) Destroy(t.mesh);
                 m.MergedLines = LineMesh(outer.Where(d => d.Lines != null).SelectMany(d => d.Lines.vertices).ToArray());
             }
             var go = new GameObject(type);
@@ -189,10 +192,10 @@ namespace Ratha
         {
             foreach (var p in _pieces)
             {
-                bool ghost = p.Comp == "hull" ? hull : p.Comp == "running" && running;
+                bool ghost = p.Ghost = p.Comp == "hull" ? hull : p.Comp == "running" && running;
                 p.Body.enabled = !ghost;
                 p.GetComponent<Collider>().enabled = !ghost;
-                if (p.Edges) p.Edges.sharedMaterial = ghost ? _ghostInk : _ink;
+                if (p.Edges) p.Edges.sharedMaterial = p.Hot ? _hotInk : ghost ? _ghostInk : _ink;
             }
         }
 
@@ -204,7 +207,7 @@ namespace Ratha
                 bool on = id != null && (p.Part == id || p.Comp == id);
                 if (on == p.Hot) continue;
                 p.Hot = on;
-                if (p.Edges) p.Edges.sharedMaterial = on ? _hotInk : _ink;
+                if (p.Edges) p.Edges.sharedMaterial = on ? _hotInk : p.Ghost ? _ghostInk : _ink;
                 if (!on) p.Body.sharedMaterial.SetColor("_Glow", Color.clear);
             }
         }
@@ -217,7 +220,17 @@ namespace Ratha
             foreach (var p in _pieces) if (p.Part == part) p.MoveTarget = offset;
         }
 
+        /// <summary>No part is taken off.</summary>
+        public bool Whole => _pieces.TrueForAll(p => p.MoveTarget == Vector3.zero);
         public void ResetParts() { foreach (var p in _pieces) p.MoveTarget = Vector3.zero; }
+
+        /// <summary>As newly built, for the next page that shows it.</summary>
+        public void Clean()
+        {
+            Highlight(null); SetGhost(false); SetHeat(null); ResetParts(); Exploded = false;
+            foreach (var p in _pieces) p.Moved = Vector3.zero;
+            _explode = 0; _still = false;
+        }
 
         /// <summary>World-space box around a part or component; falls back to the whole vehicle.</summary>
         public Bounds BoundsOf(string id)
@@ -234,16 +247,21 @@ namespace Ratha
         private void Update()
         {
             float dt = Time.deltaTime;
+            float pulse = 0.35f + 0.35f * Mathf.Sin(Time.time * 5);
+            foreach (var p in _pieces) if (p.Hot) p.Body.sharedMaterial.SetColor("_Glow", new Color(0.91f, 0.34f, 0.1f) * pulse);
+            // nothing to move: the parts stay where they are
+            float open = Exploded ? 1 : 0; bool moving = Mathf.Abs(_explode - open) > 1e-4f;
+            if (!moving) foreach (var p in _pieces) if ((p.Moved - p.MoveTarget).sqrMagnitude > 1e-8f) { moving = true; break; }
+            if (!moving && _still) return;
+            _still = !moving;
             _explode = Mathf.Lerp(_explode, Exploded ? 1 : 0, Mathf.Min(1, dt * 4));
             Settled = Mathf.Abs(_explode - (Exploded ? 1 : 0)) < 0.01f;
-            float pulse = 0.35f + 0.35f * Mathf.Sin(Time.time * 5);
             foreach (var p in _pieces)
             {
                 p.Moved = Vector3.Lerp(p.Moved, p.MoveTarget, Mathf.Min(1, dt * 5));
                 if ((p.Moved - p.MoveTarget).sqrMagnitude > 1e-4f) Settled = false;
                 _model.Explode.TryGetValue(p.Comp, out var away);
                 p.transform.localPosition = p.Moved + away * _explode;
-                if (p.Hot) p.Body.sharedMaterial.SetColor("_Glow", new Color(0.91f, 0.34f, 0.1f) * pulse);
             }
         }
     }

@@ -16,13 +16,14 @@ $nodeVersion = (node --version).TrimStart('v')
 if ([int]$nodeVersion.Split('.')[0] -lt 20) { Stop-WithHelp "Node.js $nodeVersion is too old. Install version 20 or newer from https://nodejs.org." }
 Write-Host "Node.js $nodeVersion"
 $sdk = $null
-if (Get-Command dotnet -ErrorAction SilentlyContinue) { $sdk = dotnet --list-sdks | Where-Object { [int]($_.Split('.')[0]) -ge 8 } | Select-Object -Last 1 }
+if (Get-Command dotnet -ErrorAction SilentlyContinue) { $sdk = dotnet --list-sdks | Where-Object { [int]($_.Split('.')[0]) -eq 8 } | Select-Object -Last 1 }
 if (-not $sdk) { $sdk = Get-ChildItem "$env:ProgramFiles\Unity\Hub\Editor\*\Editor\Data\DotNetSdk\dotnet.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1 -ExpandProperty FullName }
 if (-not $sdk) { Stop-WithHelp 'The .NET SDK is missing. Install version 8 from https://dotnet.microsoft.com/download/dotnet/8.0 (or Unity 6), then run start.bat again.' }
 Write-Host ".NET SDK $sdk"
 
-# the Unity app: built on this computer, or the download unzipped into the project folder
-$app = @("$env:USERPROFILE\RathaUnity\Build\RATHA.exe", "$PSScriptRoot\RATHA-Unity-Windows\RATHA.exe", "$PSScriptRoot\RATHA.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+# the Unity app: built on this computer, or the download unzipped into the project folder; the newest one counts
+$app = @("$env:USERPROFILE\RathaUnity\Build\RATHA.exe", "$PSScriptRoot\unity\Build\RATHA.exe", "$PSScriptRoot\RATHA-Unity-Windows\RATHA.exe", "$PSScriptRoot\RATHA.exe") | Where-Object { Test-Path $_ } |
+    Sort-Object { (Get-Item $_).LastWriteTime } | Select-Object -Last 1
 if ($app) { Write-Host "Unity app $app" } else { Write-Host "Unity app not found. Download RATHA-Unity-Windows.zip from $release and unzip it into $PSScriptRoot\RATHA-Unity-Windows (or run unity\build.ps1)." -ForegroundColor Yellow }
 if ($Check) { exit 0 }
 

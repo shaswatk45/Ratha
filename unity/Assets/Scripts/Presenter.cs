@@ -27,7 +27,7 @@ namespace Ratha
         private bool _changing;
         private double _speedBefore;
         private bool _randomBefore;
-        private readonly VisualElement _caption = Ui.Box("caption");
+        private VisualElement _caption;   // made in BuildPresenter: the editor does not allow it while a component is being constructed
 
         public bool Presenting => _scene >= 0;
         public int StoryLength => Story.Count;
@@ -44,12 +44,14 @@ namespace Ratha
                 await Backend.Post($"/api/vehicles/{StoryVehicle}/repair", "{}");
                 await Backend.Post("/api/sim", Node.Obj("speed", 0.02, "randomFaults", false));
                 await Backend.Refresh();
-                Go("fleet");
+                if (Presenting) Go("fleet");   // the story may have been stopped meanwhile
             }),
             new Scene("A fault develops", () => $"{Name(Vehicle)} is losing coolant. Nobody has reported it, but the AI raises the alarm from the sensors alone. Readiness drops to {Readiness}.", async () =>
             {
                 await Backend.Post($"/api/vehicles/{StoryVehicle}/inject", Node.Obj("fault", StoryFault, "d", 0.6));
                 await Backend.Refresh();
+                if (!Presenting) return;
+                if (_page != _pages["fleet"]) Go("fleet");
                 ((FleetPage)_pages["fleet"]).LookAt(StoryVehicle);
             }),
             new Scene("The digital twin explains", () => $"The AI is {Ui.Pct(Vehicle["topProb"].Num)} sure: {FaultName}. " +
@@ -62,6 +64,7 @@ namespace Ratha
             new Scene("Ask in plain words", () => "Anyone can ask why. The answer is written from this vehicle's live data and the repair manual, and it also works offline.", async () =>
             {
                 var twin = (TwinPage)_pages["twin"];
+                if (_page != twin) Go("twin");
                 twin.ShowTab(2);
                 await twin.Tools.Ask("Why is it failing?");
             }),
@@ -81,7 +84,7 @@ namespace Ratha
             new Scene("Back in service", () => $"{Name(Vehicle)} is {Vehicle["status"].Str} again and readiness is back to {Readiness}. The same bay can be walked in a phone VR headset.", async () =>
             {
                 await Backend.Refresh();
-                Go("fleet");
+                if (Presenting) Go("fleet");
             }),
         };
 
@@ -89,18 +92,19 @@ namespace Ratha
         private IEnumerator PlayRepair(int scene)
         {
             var bay = (BayPage)_pages["bay"];
-            while (bay.Active && _scene == scene)
+            while (_page == bay && bay.Active && _scene == scene)
             {
                 bay.GoToPart();
                 yield return Settle(bay);
                 yield return new WaitForSeconds(1.4f);
-                if (bay.Active && _scene == scene) bay.PerformStep();
+                if (_page == bay && bay.Active && _scene == scene) bay.PerformStep();
                 yield return new WaitForSeconds(0.8f);
             }
         }
 
         private void BuildPresenter()
         {
+            _caption = Ui.Box("caption");
             _caption.visible = false;
             _stage.Add(_caption);
             var present = Ui.Btn("Present (F5)", "rail-tool", () => { if (Presenting) StopStory(); else StartStory(); });
@@ -180,7 +184,7 @@ namespace Ratha
             if (Input.GetKeyDown(KeyCode.F5)) StartStory();
             if (!Presenting || _root.panel.focusController.focusedElement is TextField) return;
             if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.PageDown)) NextScene();   // PageDown: presentation clickers
-            else if (Input.GetKeyDown(KeyCode.Escape)) StopStory();
+            else if (Input.GetKeyDown(KeyCode.Escape) && !Rig.Stereo) StopStory();   // in the headset view Esc first leaves that
         }
     }
 }

@@ -11,7 +11,7 @@ if (-not $Unity) {
     $exact = $editors | Where-Object { $_.FullName -like "*\$version\*" }
     $Unity = if ($exact) { $exact.FullName } else { ($editors | Sort-Object { [version]($_.Directory.Parent.Name -replace '[a-z].*$', '') } | Select-Object -Last 1).FullName }
 }
-if (-not $Unity -or -not (Test-Path $Unity)) { throw "Unity 6 not found. Install Unity $version (or any 6000.x) with Windows Build Support from Unity Hub, or pass -Unity <path to Unity.exe>." }
+if (-not $Unity -or -not (Test-Path $Unity)) { throw "Unity 6 not found. Install Unity $version with Windows Build Support from Unity Hub, or pass -Unity <path to Unity.exe>." }
 Write-Output "Using $Unity"
 $log = Join-Path $work 'build.log'
 $p = Start-Process $Unity -PassThru -ArgumentList '-batchmode', '-nographics', '-projectPath', "`"$work`"", '-executeMethod', 'Builder.Build', '-logFile', "`"$log`""

@@ -6,7 +6,7 @@ namespace Ratha
 {
     /// <summary>
     /// The camera: orbits a target (fleet, twin, diagnosis) or walks at eye height (maintenance bay),
-    /// with an optional side-by-side stereo view for a headset viewer.
+    /// with an optional side-by-side stereo view for a headset viewer. On the command base (Fly) the page says where the eye is.
     /// </summary>
     public sealed class Rig : MonoBehaviour
     {
@@ -19,6 +19,19 @@ namespace Ratha
         public bool Stereo { get; private set; }
         /// <summary>A click on the 3D view that was not a drag.</summary>
         public event Action<Ray> Clicked;
+
+        /// <summary>The page places the eye, the visitor turns the view.</summary>
+        public bool Free { get; private set; }
+        public Vector3 Eye { get; set; }
+        public float Yaw { get => _yaw; set => _yaw = value; }
+        public float Pitch { get => _pitch; set => _pitch = value; }
+        /// <summary>Mouse wheel movement that the page has not used yet.</summary>
+        public float Zoom { get; set; }
+        /// <summary>The mouse turns the view directly and its pointer is hidden.</summary>
+        public bool Locked { get; private set; }
+        /// <summary>The left mouse button is held on the 3D view.</summary>
+        public bool Pressed => _dragging || Locked && Input.GetMouseButton(0);
+        public Vector3 Look => Quaternion.Euler(_pitch, _yaw, 0) * Vector3.forward;
 
         private Vector3 _target, _targetNow, _feet;
         private float _yaw, _pitch, _dist, _distNow, _yawNow, _pitchNow;
@@ -43,7 +56,7 @@ namespace Ratha
                 if (_dragging && ((Vector2)e.localPosition - _down).magnitude < 6) Clicked?.Invoke(Stereo ? GazeRay : PointerRay(e.position));
                 _dragging = false;
             });
-            stage.RegisterCallback<WheelEvent>(e => { if (!Walking) _dist = Mathf.Clamp(_dist * (1 + e.delta.y * 0.04f), 2, 60); });
+            stage.RegisterCallback<WheelEvent>(e => { if (Free) Zoom += e.delta.y; else if (!Walking) _dist = Mathf.Clamp(_dist * (1 + e.delta.y * 0.04f), 2, 60); });
         }
 
         private Camera NewCamera(string name, Color background)
@@ -58,6 +71,36 @@ namespace Ratha
         }
 
         // ---------- modes ----------
+        public void Fly(float yaw, float pitch, bool keep)
+        {
+            Walking = false; Free = true; SetStereo(false);
+            if (keep) (_yaw, _pitch) = (_kept.x, _kept.y); else (_yaw, _pitch) = (yaw, pitch);
+            Left.fieldOfView = 62;
+        }
+        private Vector2 _kept;
+
+        public void Face(float yaw, float pitch) { _yaw = yaw; _pitch = pitch; }
+
+        public void Lock(bool on)
+        {
+            Locked = on; _dragging = false;
+            UnityEngine.Cursor.lockState = on ? CursorLockMode.Locked : CursorLockMode.None; UnityEngine.Cursor.visible = !on;
+        }
+
+        /// <summary>The richer look of the command base: sky, glow and film curve, and a view of a kilometre.</summary>
+        public void SetLook(bool on)
+        {
+            if (!on) { _kept = new Vector2(_yaw, _pitch); Free = false; Lock(false); }
+            foreach (var c in new[] { Left, _right })
+            {
+                if (!c.TryGetComponent<BaseLook>(out var look)) look = c.gameObject.AddComponent<BaseLook>();
+                look.enabled = on; c.allowHDR = on;
+                c.clearFlags = on ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor;
+                c.nearClipPlane = on ? 0.12f : 0.05f; c.farClipPlane = on ? 1400 : 200;
+                c.depthTextureMode = on ? DepthTextureMode.Depth : DepthTextureMode.None;
+            }
+        }
+
         public void Orbit(Vector3 target, float dist, float yaw, float pitch, bool jump = false)
         {
             Walking = false;
@@ -89,9 +132,10 @@ namespace Ratha
 
         private void Turn(Vector2 delta)
         {
-            float k = Walking ? 0.12f : 0.25f;
-            _yaw += (Walking ? -1 : 1) * delta.x * k;
-            _pitch = Mathf.Clamp(_pitch + (Walking ? -1 : 1) * delta.y * k, Walking ? -75 : 3, Walking ? 75 : 85);
+            bool inside = Walking || Free;
+            float k = inside ? 0.12f : 0.25f;
+            _yaw += (inside ? -1 : 1) * delta.x * k;
+            _pitch = Mathf.Clamp(_pitch + (inside ? -1 : 1) * delta.y * k, inside ? -75 : 3, inside ? 75 : 85);
         }
 
         // ---------- rays and projection ----------
@@ -125,6 +169,7 @@ namespace Ratha
                 if (_stage.HasPointerCapture(PointerId.mousePointerId)) _stage.ReleasePointer(PointerId.mousePointerId);
             }
             if (_stage?.panel == null || float.IsNaN(_stage.worldBound.width)) return;
+            if (Locked) { _yaw += Input.GetAxisRaw("Mouse X") * 2.2f; _pitch = Mathf.Clamp(_pitch - Input.GetAxisRaw("Mouse Y") * 2.2f, -75, 75); }
             float t = Mathf.Min(1, Time.deltaTime * 9);
             _targetNow = Vector3.Lerp(_targetNow, _target, t);
             _distNow = Mathf.Lerp(_distNow, _dist, t);
@@ -132,7 +177,8 @@ namespace Ratha
             _pitchNow = Mathf.Lerp(_pitchNow, _pitch, Walking ? 1 : t);
             var look = Quaternion.Euler(_pitchNow, _yawNow, 0);
 
-            if (Walking)
+            if (Free) transform.SetPositionAndRotation(Eye, Quaternion.Euler(_pitch, _yaw, 0));
+            else if (Walking)
             {
                 var move = Quaternion.Euler(0, _yaw, 0) * new Vector3(Input.GetAxisRaw("Horizontal"), 0, Input.GetAxisRaw("Vertical"));
                 _feet += Vector3.ClampMagnitude(move, 1) * (2.4f * Time.deltaTime);

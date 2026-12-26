@@ -9,6 +9,7 @@ namespace Ratha
     /// <summary>Pages that show one vehicle in the middle of the 3D view.</summary>
     public abstract class VehiclePage : Page
     {
+        private static readonly Dictionary<string, VehicleView> Models = new Dictionary<string, VehicleView>();
         protected VehicleView View { get; private set; }
 
         protected VehiclePage(App app, string title, string figure) : base(app, title, figure) => Scenery.Ground(World, 14, 34);
@@ -17,9 +18,12 @@ namespace Ratha
         protected void ShowVehicle()
         {
             var type = App.Vehicle?["type"].Str;
-            if (type == null || (View && View.Type == type)) return;
-            if (View) UnityEngine.Object.Destroy(View.gameObject);
-            View = VehicleView.Create(type, World);
+            if (type == null || (View && View.Type == type && View.transform.parent == World)) return;
+            // the three pages share one model of each type: whoever is open has it
+            foreach (var other in Models.Values) if (other && other.transform.parent == World) other.gameObject.SetActive(false);
+            if (Models.TryGetValue(type, out var view) && view) { view.transform.SetParent(World, false); view.gameObject.SetActive(true); view.Clean(); }
+            else view = Models[type] = VehicleView.Create(type, World);
+            View = view;
             ViewCreated();
         }
 
@@ -81,7 +85,7 @@ namespace Ratha
 
         protected override void Leave() => Tools.Listen(false);
 
-        private void Changed() { _detail = null; _selected = null; _content.Clear(); ShowVehicle(); Tools.Reset(); Load(); }
+        private void Changed() { _detail = null; _selected = null; _content.Clear(); _content.Add(Ui.Text("Reading the vehicle's sensors…", "dim")); ShowVehicle(); Tools.Reset(); Load(); }
 
         /// <summary>0 = AI assessment, 1 = sensors and what-if, 2 = ask and phone.</summary>
         public void ShowTab(int tab)
@@ -117,7 +121,7 @@ namespace Ratha
             var id = App.VehicleId;
             _shownAt = Backend.Fleet["simHours"].Num;
             var d = await Backend.Get($"/api/vehicles/{id}?n=240");
-            if (id != App.VehicleId) return;   // the user moved on while this was loading
+            if (id != App.VehicleId || !IsOpen) return;   // the user moved on while this was loading
             _detail = d;
             Refresh("detail", () => { Apply(); Render(); Tools.SetDetail(d); });
         });
@@ -130,7 +134,7 @@ namespace Ratha
             _toolbar.Clear();
             _toolbar.Add(Ui.Box("choice", new[] { ("Heat", "heat"), ("X-ray", "xray"), ("Explode", "explode"), ("Callouts", "callouts") }
                 .Select(t => (VisualElement)Ui.Btn(t.Item1, _on[t.Item2] ? "small on" : "small", () => Toggle(t.Item2))).ToArray()));
-            if (!View) return;
+            if (!View || !IsOpen) return;
             View.SetHeat(_on["heat"] && _detail != null ? Health : (Func<string, float>)null);
             View.SetGhost(_on["xray"]);
             View.Exploded = _on["explode"];
@@ -149,8 +153,9 @@ namespace Ratha
         {
             App.Tip(App.Hovered() is VehicleView.Piece p && p.Comp != "hull" ? Kb.PartName(p.Part) : null);
             Sound.Engine(App.Vehicle?["last"]["rpm"].F);
-            foreach (var (id, e) in _callouts.Select(c => (c.Key, c.Value)))
+            foreach (var c in _callouts)
             {
+                var (id, e) = (c.Key, c.Value);
                 var at = View && _on["callouts"] ? App.Rig.ToStage(View.BoundsOf(id).center) : null;
                 e.visible = at != null;
                 if (at is Vector2 a) e.style.translate = new Translate(a.x - 12, a.y - 12);

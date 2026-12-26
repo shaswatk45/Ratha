@@ -136,10 +136,15 @@ namespace Ratha
     /// <summary>Simple shapes used to dress the 3D scenes.</summary>
     public static class Scenery
     {
+        private static readonly Dictionary<Color, Material> Paints = new Dictionary<Color, Material>();
+        private static Material Paint(Color c) => Paints.TryGetValue(c, out var m) && m ? m : Paints[c] = VehicleView.Paint(c, 0.1f);
+        /// <summary>Works while playing and in the editor's preview.</summary>
+        public static void Discard(Object o) { if (Application.isPlaying) Object.Destroy(o); else Object.DestroyImmediate(o); }
+
         public static Renderer Ground(Transform parent, float fadeStart, float fadeEnd)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            Object.Destroy(go.GetComponent<Collider>());
+            Discard(go.GetComponent<Collider>());
             go.name = "Ground";
             go.transform.SetParent(parent, false);
             go.transform.localRotation = Quaternion.Euler(90, 0, 0);
@@ -176,11 +181,11 @@ namespace Ratha
         public static Transform Block(Transform parent, Vector3 center, Vector3 size, Color color, PrimitiveType shape = PrimitiveType.Cube)
         {
             var go = GameObject.CreatePrimitive(shape);
-            Object.Destroy(go.GetComponent<Collider>());
+            Discard(go.GetComponent<Collider>());
             go.transform.SetParent(parent, false);
             go.transform.localPosition = center;
             go.transform.localScale = size;
-            go.GetComponent<Renderer>().sharedMaterial = VehicleView.Paint(color, 0.1f);
+            go.GetComponent<Renderer>().sharedMaterial = Paint(color);
             return go.transform;
         }
     }
