@@ -155,6 +155,15 @@ app.post('/api/copilot', async (req, res) => {
 
 app.get('/api/presence', (req, res) => res.json(presence()));
 
+// messages from a phone that has no visible console (VR remote signals, what the AR view does)
+const clientLog = [];
+app.post('/api/client-log', (req, res) => {
+  const lines = Array.isArray(req.body?.lines) ? req.body.lines : [];
+  clientLog.push(...lines.slice(0, 60).map(l => String(l).slice(0, 300))); clientLog.splice(0, clientLog.length - 400);
+  res.json({ ok: true });
+});
+app.get('/api/client-log', (req, res) => res.json(clientLog));
+
 // ---------- front-end ----------
 let vite = null;
 if (!PROD) {

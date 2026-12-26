@@ -16,7 +16,7 @@ import { Batch, SUN, surfaceMaterial, surfaceUniforms } from '../three/surfaces.
 import { environment } from '../three/base.js';
 import { FLEET, VEHICLE_TYPES, COMPONENT_BY_ID, FAULTS, FAULT_BY_ID } from '../../shared/catalog.js';
 import { PROC_BY_ID, PROCEDURES, ACT_VERB } from '../../shared/procedures.js';
-import { defaultSep } from '../xr/headset.js';
+import { sharpRatio } from '../xr/headset.js';
 import { canvasPanel, F, drawInfo } from '../xr/panels.js';
 import { arcoreReady, createEyes, createRoom, openArcore, openCamera } from '../xr/passthrough.js';
 import { createRemote } from '../xr/remote.js';
@@ -36,8 +36,9 @@ export async function mount(page, { query = {} } = {}) {
   // ---------- scene ----------
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.72; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
-  renderer.setPixelRatio(Math.min(1.5, devicePixelRatio)); renderer.domElement.style.cssText = 'width:100%;height:100%;display:block;touch-action:none'; vp.appendChild(renderer.domElement);
-  const fitCanvas = () => { if (vp.clientWidth && vp.clientHeight) renderer.setSize(vp.clientWidth, vp.clientHeight, false); }, ro = new ResizeObserver(fitCanvas); ro.observe(vp); fitCanvas();
+  renderer.domElement.style.cssText = 'width:100%;height:100%;display:block;touch-action:none'; vp.appendChild(renderer.domElement);
+  let used = 1;   // part of the screen's real resolution that is drawn: all of it, unless this phone was too slow for that
+  const fitCanvas = () => { if (vp.clientWidth && vp.clientHeight) { renderer.setPixelRatio(sharpRatio(vp) * used); renderer.setSize(vp.clientWidth, vp.clientHeight, false); } }, ro = new ResizeObserver(fitCanvas); ro.observe(vp); fitCanvas();
   const scene = new THREE.Scene(); scene.environment = environment(renderer); scene.environmentIntensity = 0.62; surfaceUniforms().uNight.value = 0;
   const sun = new THREE.DirectionalLight(0xfff0dc, 3.6); sun.castShadow = true; sun.position.copy(SUN).multiplyScalar(-26).add(AT); sun.target.position.copy(AT); scene.add(sun, sun.target);
   sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 2, far: 50 }); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.04; sun.shadow.radius = 4;
@@ -57,7 +58,7 @@ export async function mount(page, { query = {} } = {}) {
 
   // ---------- state ----------
   const S = { live: false, id: (FLEET.find(v => v.id === query.vehicle) || FLEET.find(v => v.type === 'MBT')).id, placed: false, moving: false, p: new THREE.Vector3(), from: new THREE.Vector3(), yaw: 0, s: 1 / 8, goal: SIZES.includes(mine.size) ? mine.size : 1 / 8, heat: false, sel: null, guide: null, scan: -1, clicks: 0, backs: 0 };
-  let model = null, src = null, busy = false, arcore = false, failed = false, plainWorks = false, forVR = null, gone = false, wantFull = false, reset = null, note = '', lock = null, used = 0.8; const shadow = { due: true, at: 0 };
+  let model = null, src = null, busy = false, arcore = false, failed = false, plainWorks = false, forVR = null, gone = false, wantFull = false, reset = null, note = '', lock = null; const shadow = { due: true, at: 0 };
   const fleetV = () => state.fleet?.vehicles.find(v => v.id === S.id), nameOf = () => FLEET.find(v => v.id === S.id).name;
   const faultNow = () => { const v = fleetV(); return v && v.top !== 'NOM' ? FAULT_BY_ID[v.top] : null; };
   const remember = () => localStorage.setItem(AR_KEY, JSON.stringify({ ...read(AR_KEY), zoom: eyes.cfg.zoom, size: SIZES.includes(S.goal) ? S.goal : 1 / 8 }));
@@ -226,11 +227,11 @@ export async function mount(page, { query = {} } = {}) {
   }
 
   // ---------- standing on the floor ----------
-  let anchor = null, anchorGap = null, lastHit = null, blind = 0, dark = 0, floorY = null, known = false, tallest = -Infinity, sawRoom = false; const target = new THREE.Vector3(), looseAnchor = () => { try { anchor?.delete(); } catch { /* the session is over */ } anchor = anchorGap = null; };
+  let anchor = null, anchorGap = null, lastHit = null, blind = 0, dark = 0, floorY = null, known = false, tallest = -Infinity, sawRoom = false, wasBare = false, wasTracked = false; const target = new THREE.Vector3(), looseAnchor = () => { try { anchor?.delete(); } catch { /* the session is over */ } anchor = anchorGap = null; };
   function lift() { if (!S.guide) closeCard(); S.from.copy(S.p); S.moving = true; }
   function put() {
     const first = !S.placed; S.p.copy(ring.position); if (first) S.yaw = Math.atan2(S.p.x - eye.x, S.p.z - eye.z) + 0.4;   // side-on, the engine comes out towards the wearer
-    S.placed = true; S.moving = false; sound.clunk(); navigator.vibrate?.(30); fixTo(); shadow.due = true; if (first) { S.s = S.goal * 0.05; tell(nameOf(), src.walks ? 'Walk round it. Look at a part or a button, press the trigger.' : 'Look at a part or a button, press the trigger.', 8); speak(nameOf()); }
+    S.placed = true; S.moving = false; if (first) remote.log('AR: vehicle placed'); sound.clunk(); navigator.vibrate?.(30); fixTo(); shadow.due = true; if (first) { S.s = S.goal * 0.05; tell(nameOf(), src.walks ? 'Walk round it. Look at a part or a button, press the trigger.' : 'Look at a part or a button, press the trigger.', 8); speak(nameOf()); }
   }
   /** Ties the vehicle to a point the phone keeps following, so it does not drift while one walks round it. */
   function fixTo() { looseAnchor(); const s = src; lastHit?.result?.createAnchor?.()?.then(a => { if (src === s && !S.moving) anchor = a; else a.delete(); }).catch(() => {}); }
@@ -241,17 +242,20 @@ export async function mount(page, { query = {} } = {}) {
   const remote = createRemote({ hold: true, mouse: isPhone(), onSelect: () => { if (!holding) tap(); }, onBack: () => { if (S.live) S.backs++; }, onSeen: () => remoteLine() });
 
   // ---------- every frame ----------
-  let slow = 0, thrift = 0, stable = 0, pushed = 0, smooth = 0; const inRoom = [spot, strip, menu, ring, outline, card.mesh, lead, aim.mesh, gaze];
+  let slow = 0, thrift = 0, stable = 0, pushed = 0, smooth = 0; const rate = { n: 0, t: 0, logs: 0 }, inRoom = [spot, strip, menu, ring, outline, card.mesh, lead, aim.mesh, gaze];
   function tick(f) {
     if (!src) return; const dt = f.dt, now = performance.now(); remote.live = true; remote.autoWalk = 0; const stick = remote.poll();   // "next track" walks in the VR base; here it would only make the vehicle grow
     eyes.head(src, f.pose, H); eye.setFromMatrixPosition(H); headQ.setFromRotationMatrix(H); dir.set(0, 0, -1).applyQuaternion(headQ); up.set(0, 1, 0).applyQuaternion(headQ); stable += f.tracked ? dt : 0;
     // the floor: measured, or guessed until the phone has found it
-    lastHit = f.hit && f.hit.point.y < eye.y - 0.25 ? f.hit : null; if (lastHit) known = true; blind = lastHit || !stable ? 0 : blind + dt; if (f.tracked) tallest = Math.max(tallest, eye.y);
+    lastHit = f.hit && f.hit.point.y < eye.y - 0.25 ? f.hit : null; if (lastHit && !known) { known = true; remote.log('AR: floor found'); } blind = lastHit || !stable ? 0 : blind + dt; if (f.tracked) tallest = Math.max(tallest, eye.y);
     const guess = src.kind === 'camera' ? 0 : (stable ? tallest : eye.y) - 1.5;   // the phone has no pose at first, and is lifted to the eyes after that: the highest it has been is a standing person
     if (floorY === null || stable <= dt) floorY = lastHit ? lastHit.point.y : guess; const wantFloor = S.placed && !S.moving ? S.p.y : lastHit ? lastHit.point.y : known ? floorY : guess; floorY += (wantFloor - floorY) * (1 - Math.exp(-dt * 6));
 
     // no camera picture for the page: the phone has lost its place. Chrome's own picture, one for both eyes, is shown until it is back
-    dark = f.texture || src.kind !== 'arcore' ? 0 : dark + dt; if (f.texture) sawRoom = true; const bare = dark > (sawRoom ? 0.3 : 0), astray = S.astray = bare && !f.tracked;
+    // (Before the first picture both eyes get the plain olive room, so it is two pictures from the start.)
+    dark = f.texture || src.kind !== 'arcore' ? 0 : dark + dt; if (f.texture && !sawRoom) { sawRoom = true; remote.log('AR: camera picture in both eyes'); }
+    const bare = sawRoom ? dark > 0.3 : f.tracked && dark > 3, astray = S.astray = bare && !f.tracked;
+    if (bare !== wasBare) { wasBare = bare; remote.log(bare ? `AR: no camera picture, tracked ${f.tracked}` : 'AR: camera picture is back'); } if (f.tracked !== wasTracked) { wasTracked = f.tracked; remote.log(`AR: ${f.tracked ? 'knows' : 'does not know'} where it is`); }
 
     // carrying by holding the trigger
     const long = remote.heldFor() > 450 || (touched && now - touched > 450) || (holding && remote.down);   // a long press that carries nothing is still a click when it is let go
@@ -304,11 +308,12 @@ export async function mount(page, { query = {} } = {}) {
     eyes.render(scene, src, H, rig.matrix, bare ? 0 : 1); off.forEach(o => (o.visible = true));
     // keep it smooth on a slow phone: fewer brush strokes first, then no moving shadows, then a coarser picture next time
     if (dt > 1 / 22) slow += dt; else slow = Math.max(0, slow - dt * 0.5);
-    if (slow > 3) { slow = 0; thrift++; if (thrift === 1) room.paintEvery = 5; if (thrift === 3) nextScale(-0.15); remote.log(`AR picture: slow, step ${thrift}`); }
+    if (slow > 3) { slow = 0; thrift++; if (thrift === 1) room.paintEvery = 6; if (thrift === 3) nextScale(-0.15); remote.log(`AR picture: slow, step ${thrift}`); }
+    rate.n++; if ((rate.t += dt) > (rate.logs ? 20 : 5) && rate.logs < 20) { remote.log(`AR: ${Math.round(rate.n / rate.t)} pictures a second at ${src.W} x ${src.H}, camera ${f.size.x} x ${f.size.y}`); rate.logs++; rate.n = rate.t = 0; }
     if (!thrift && smooth < 60 && dt < 1 / 28 && (smooth += dt) >= 60) nextScale(0.15);   // a good minute: sharper again next time
   }
 
-  function nextScale(by) { if (src.kind === 'arcore') localStorage.setItem(AR_KEY, JSON.stringify({ ...read(AR_KEY), scale: THREE.MathUtils.clamp(used + by, 0.5, 0.8) })); }
+  function nextScale(by) { localStorage.setItem(AR_KEY, JSON.stringify({ ...read(AR_KEY), sharp: THREE.MathUtils.clamp(used + by, 0.7, 1) })); }
 
   // ---------- start screen ----------
   let listening = 0;
@@ -318,6 +323,7 @@ export async function mount(page, { query = {} } = {}) {
     box.innerHTML = `<div class="vr-tap ar-tap">${quick ? '' : `<a class="btn sm" data-out>${icon('arrow-left', 'sm')}Back</a>`}
       <button data-tap>${arcore ? 'Enter AR' : 'Enter AR (simple)'}</button>
       <span>Take the front cover off the headset so the camera can see out. Tap, allow the camera, put the phone in.</span>
+      ${isPhone() || arcore ? '<p><b>After the tap the screen splits in two, one picture for each eye.</b> To try it without the headset, hold the phone sideways and tap the screen as the trigger.</p>' : ''}
       ${note ? `<p class="ar-note">${esc(note)}</p>` : ''}${arcore && failed ? '<a class="btn sm" data-simple>Simple view, without walking</a>' : ''}<em data-remote></em>
       <p>${arcore ? 'Look at the floor until an orange ring shows, press the trigger, and the vehicle stands there. Walk round it.' : isPhone() ? 'This phone or browser offers no AR tracking, so you can turn your head but not walk round the vehicle.' : 'On a computer this shows one picture: drag to look round, click to use things, Esc for the menu. It is made for a phone in a headset.'}</p>
       <p>Keep an eye on the real room: the picture is small and a little late.</p>${quick || forVR !== null ? `<a class="ar-other" href="/vr${forVR ? '?vehicle=' + encodeURIComponent(forVR) : ''}">Go to the VR base instead</a>` : ''}</div>`;
@@ -328,7 +334,7 @@ export async function mount(page, { query = {} } = {}) {
   const fullScreen = () => { wantFull = false; const ask = async () => { try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch { /* */ } }; return Promise.race([ask(), new Promise(r => setTimeout(r, 1500))]); };   // where it is refused it stays in the browser window
   const letSleep = () => { lock?.release?.().catch(() => {}); lock = null; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
   async function enter(plain = false) {
-    if (busy || S.live || gone) return; if (reset) return reset(); busy = true; note = ''; wakeSound(); remote.listenToMediaKeys(); used = read(AR_KEY).scale || 0.8; const hooks = { root, scale: used, onFrame: tick, onPress, onRelease, onDrag, onEnd: ended };
+    if (busy || S.live || gone) return; if (reset) return reset(); busy = true; note = ''; wakeSound(); remote.listenToMediaKeys(); used = read(AR_KEY).sharp || 1; fitCanvas(); const hooks = { root, scale: used, onFrame: tick, onPress, onRelease, onDrag, onEnd: ended };
     try {
       let s = null;
       if (arcore && !plain) s = await openArcore(renderer, hooks);
@@ -338,8 +344,8 @@ export async function mount(page, { query = {} } = {}) {
         s = await openCamera(renderer, { ...hooks, video: isPhone() ? null : await webcam() });
       }
       if (gone) { s.stop(); letSleep(); return; }   // the page was left while the browser was still asking
-      Object.assign(S, { live: true, placed: false, moving: false, clicks: 0, backs: 0, target: null }); floorY = null; known = sawRoom = wantFull = holding = false; plainWorks = plain; if (s.kind === 'arcore') failed = false; tallest = -Infinity; blind = dark = stable = slow = smooth = thrift = touched = 0; room.paintEvery = 2; shadow.due = true; looseAnchor(); room.forget(); showMenu(false); if (!S.guide) closeCard();
-      box.innerHTML = ''; root.classList.add('ar-live'); root.classList.toggle('in-session', s.kind === 'arcore'); src = s; remote.log(`AR in the headset: ${s.kind}, ${s.W} x ${s.H}`);
+      Object.assign(S, { live: true, placed: false, moving: false, clicks: 0, backs: 0, target: null }); floorY = null; known = sawRoom = wasBare = wasTracked = wantFull = holding = false; eyes.cfg.mono = s.kind !== 'arcore' && !isPhone(); plainWorks = plain; if (s.kind === 'arcore') failed = false; tallest = -Infinity; blind = dark = stable = slow = smooth = thrift = touched = rate.n = rate.t = rate.logs = 0; room.paintEvery = 3; shadow.due = true; looseAnchor(); room.forget(); showMenu(false); if (!S.guide) closeCard();
+      box.innerHTML = ''; root.classList.add('ar-live'); root.classList.toggle('in-session', s.kind === 'arcore'); src = s; remote.log(`AR in the headset: ${s.kind}, ${s.W} x ${s.H}, ${eyes.cfg.mono ? 'one picture' : 'two pictures'}`);
       tell('LOOK AT THE FLOOR', 'Turn your head slowly until the orange ring shows.', 7);
     } catch (e) {
       remote.log(`AR in the headset: ${e.name}: ${e.message}`); letSleep(); if (gone) return;
@@ -366,7 +372,8 @@ export async function mount(page, { query = {} } = {}) {
     model.makeParts(); renderer.compile(scene, eyes.eyes[0]); model.setXray(true); model.update(0.016); renderer.compile(scene, eyes.eyes[0]); model.setXray(false); model.update(0.016); all.forEach((o, i) => (o.visible = was[i]));
     ['MBT', 'APC', 'TRK'].forEach(shapeOf);   // the other types are ready before somebody asks for them
   }
-  const early = setTimeout(warm, 300);
+  const early = setTimeout(warm, 300); remote.log(`AR page: tracking ${arcore ? 'yes' : 'no'}, phone ${isPhone() ? 'yes' : 'no'}, window ${innerWidth} x ${innerHeight}, screen ${screen.width} x ${screen.height}`);
+  const onError = e => remote.log(`AR error: ${e.message || e.reason?.message || e.reason}`); addEventListener('error', onError); addEventListener('unhandledrejection', onError);
   const offF = on('fleet', () => { if (S.heat) colours(); });
   const offC = on('cast', m => {
     const p = m.payload || {}; if (p.view === 'vr') { const n = FLEET.find(v => v.id === p.vehicle)?.name || 'A vehicle'; if (S.live) tell(n, 'Sent for the VR base: Menu, View, Go to VR base.', 8); else if (!busy) { forVR = p.vehicle || ''; note = `${n} was sent for the VR base.`; startScreen(); } return; }
@@ -383,7 +390,7 @@ export async function mount(page, { query = {} } = {}) {
   if (query.debug) window.rathaAR = { THREE, S, renderer, scene, rig, room, eyes, remote, act, click, back, tap, warm, enter, leave, look, get model() { return model; }, get src() { return src; }, get arcore() { return arcore; }, card, menu, strip, slots, tabs, quickBtns, startGuide, setVehicle, take, get held() { return held; } };
 
   return () => {
-    gone = true; clearTimeout(early); clearInterval(listening); const s = src; src = null; if (S.live) stopped(); s?.stop(); offF(); offC(); removeEventListener('blur', onHide); removeEventListener('popstate', onPop); document.removeEventListener('fullscreenchange', onFull); remote.enable(false); remote.dispose(); ro.disconnect(); renderer.setAnimationLoop(null);
+    gone = true; clearTimeout(early); clearInterval(listening); const s = src; src = null; if (S.live) stopped(); s?.stop(); offF(); offC(); removeEventListener('blur', onHide); removeEventListener('error', onError); removeEventListener('unhandledrejection', onError); removeEventListener('popstate', onPop); document.removeEventListener('fullscreenchange', onFull); remote.enable(false); remote.dispose(); ro.disconnect(); renderer.setAnimationLoop(null);
     room.dispose(); model.dispose(); scene.environment?.dispose(); scene.traverse(o => { if (o.material?.map) o.material.map.dispose(); }); renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove();
   };
 }

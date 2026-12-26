@@ -59,5 +59,6 @@ export function healthHex(h, dark = false) {
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
-export const isPhone = () => matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 820;
+/** Also with Chrome's "Desktop site" switched on (the window then counts as 980 px wide) and with a remote that reports as a mouse. */
+export const isPhone = () => (matchMedia('(pointer: coarse)').matches || /Android|iPhone/.test(navigator.userAgent)) && (Math.min(innerWidth, innerHeight) < 820 || Math.min(screen.width, screen.height) < 600);
 export function debounce(fn, ms = 200) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }

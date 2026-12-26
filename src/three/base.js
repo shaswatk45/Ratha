@@ -134,7 +134,8 @@ export function createBase(stage, { stands = [] }) {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(uFogC, 1.0)).rgb, max(smoothstep(0.16, 0.0, d.y), uDusty));
-      }` })); sky.renderOrder = -10; sky.frustumCulled = false; sky.layers.enable(LAYER.MIRROR); group.add(sky);
+      }` })); sky.renderOrder = 47; floor.renderOrder = 45; ground.renderOrder = 46;   // the big surfaces last: what stands in front of them is then never painted twice
+  sky.frustumCulled = false; sky.layers.enable(LAYER.MIRROR); group.add(sky);
   // scrub and rocks
   const rock = dressGeometry(new THREE.IcosahedronGeometry(1, 1).toNonIndexed(), { color: 0x7c6d50, rough: 0.95, kind: KIND.CANVAS }), bush = dressGeometry(new THREE.IcosahedronGeometry(1, 1), { color: 0x4c5330, rough: 1, kind: KIND.CANVAS });
   for (const g of [rock, bush]) { const a = g.attributes.position; for (let i = 0; i < a.count; i++) { const k = 0.72 + 0.5 * noise2(a.getX(i) * 2.3 + 7, a.getY(i) * 2.1 + a.getZ(i) * 1.7); a.setXYZ(i, a.getX(i) * k, a.getY(i) * k * 0.72, a.getZ(i) * k); } g.computeVertexNormals(); }

@@ -20,7 +20,7 @@ import { FLEET, VEHICLE_TYPES, COMPONENTS, COMPONENT_BY_ID, FAULTS, FAULT_BY_ID 
 import { SYMPTOMS, PRIORS } from '../../shared/knowledge.js';
 import { DX_FAULTS, oracle } from '../../shared/diagnosis.js';
 import { recordAttempt } from '../features/training.js';
-import { createHeadsetRenderer, defaultSep, headQuaternion } from '../xr/headset.js';
+import { createHeadsetRenderer, defaultSep, headQuaternion, sharpRatio } from '../xr/headset.js';
 import { canvasPanel, F, wrap, plate, drawInfo } from '../xr/panels.js';
 import { createRemote } from '../xr/remote.js';
 import { sound, wakeSound } from '../xr/sounds.js';
@@ -220,7 +220,7 @@ export async function mount(page, { query = {} } = {}) {
 
   // ---------- controls: one stick, one trigger, one back button, whatever they come from ----------
   const keys = new Set(), center = new THREE.Vector2(0, 0), ray = new THREE.Raycaster(); camera.rotation.order = 'YXZ'; ray.far = 60;
-  const hs = { on: false, live: false, stereo: null, down: 0, target: null, dist: 8, centered: false, lock: null, menuPinned: false, slow: 0, fast: 0, pulse: 0, cfg: (() => { try { return JSON.parse(localStorage.getItem(HS_KEY)) || {}; } catch { return {}; } })() };
+  const hs = { on: false, live: false, stereo: null, down: 0, target: null, dist: 8, centered: false, lock: null, menuPinned: false, slow: 0, fast: 0, res: 1, raised: false, rate: { n: 0, t: 0, logs: 0 }, pulse: 0, cfg: (() => { try { return JSON.parse(localStorage.getItem(HS_KEY)) || {}; } catch { return {}; } })() };
   const onKey = e => { if (S.mode !== 'desktop') return; const k = e.key.toLowerCase(); if (e.type === 'keydown') { keys.add(k); if (e.repeat) return; if (k === 'enter' || k === ' ') { e.preventDefault(); activate(hs.target); } if (k === 'q') back(); if (k === 'm') pinMenu(!menu.group.visible); if (k === 'x') toggle('xray'); if (k === 'h') toggle('heat'); } else keys.delete(k); };
   addEventListener('keydown', onKey); addEventListener('keyup', onKey);
   const onMouse = e => { if (!locked) return; yaw -= e.movementX * 0.0022; pitch = THREE.MathUtils.clamp(pitch - e.movementY * 0.0022, -1.4, 1.4); }; document.addEventListener('mousemove', onMouse);
@@ -377,14 +377,19 @@ onSeen: (kind, what, learned) => showRemote(learned), spray: () => !!life.blaze.
       if (hs.lowReady && dirNow.y < -0.58 && !menu.group.visible && !part && !held && !life.driver && !life.fly.ride && !life.blaze.held && Math.hypot(stick.x, stick.y) < 0.1) { hs.lowT = (hs.lowT || 0) + dt; if (hs.lowT > 0.45) { hs.lowReady = false; pinMenu(true, true); } } else if (dirNow.y >= -0.58) hs.lowT = 0;
     } if (t?.obj !== w?.obj && (t?.kind === 'menu' || w?.kind === 'menu')) drawMenu(); showAim(t);
     // keep it smooth: give up the costliest effects first on a slow phone
-    const real = performance.now(), step = Math.min(0.25, (real - (hs.last || real)) / 1000); hs.last = real; if (step > 0 && hs.on) { if (step > 1 / 38) { hs.slow += step; hs.fast = 0; } else hs.fast += step; if (hs.fast > 4) hs.slow = 0; if (hs.slow > 2.5) { hs.slow = 0; easeOff(); } }
+    const real = performance.now(), step = Math.min(0.25, (real - (hs.last || real)) / 1000); hs.last = real; if (step > 0 && hs.on) { if (step > 1 / 38) { hs.slow += step; hs.fast = 0; } else hs.fast += step; if (hs.fast > 4) hs.slow = 0; if (hs.slow > 2.5) { hs.slow = 0; easeOff(); } else if (hs.fast > 20 && hs.res < 1 && !hs.raised) { hs.raised = true; hs.fast = 0; hs.res = Math.min(1, hs.res + 0.15); keepPicture(); }
+      const r = hs.rate; r.n++; if ((r.t += step) > (r.logs ? 20 : 5) && r.logs < 20) { const c = renderer.domElement; remote.log(`VR: ${Math.round(r.n / r.t)} pictures a second at ${c.width} x ${c.height}, effects level ${base.quality}`); r.logs++; r.n = r.t = 0; } }
     // the dot sits at the depth of what you look at: any nearer and each eye would see its own dot
     const usable = t && t.kind !== 'floor' && t.kind !== 'panel' && t.kind !== 'none' && t.kind !== 'pilot', d = THREE.MathUtils.clamp(hs.dist * 0.98, 0.6, 30); gaze.position.z = -d; gaze.scale.setScalar(((usable ? 1.35 : 1) * d) / 0.6); gaze.material.color.set(usable ? 0xF07A3A : 0xEFE8D2);
   }
   function easeOff() {
-    const pr = renderer.getPixelRatio(), q = base.quality; if (q === 0) base.setQuality(1); else if (pr > 1.15) { renderer.setPixelRatio(Math.max(1, pr - 0.25)); stage.resize(); } else if (q === 1) base.setQuality(2); else if (q === 2) base.setQuality(3); else if (pr > 0.8) { renderer.setPixelRatio(pr - 0.15); stage.resize(); } else return;
-    localStorage.setItem('ratha.effects', base.quality); remote.log(`picture: effects level ${base.quality}, resolution ${renderer.getPixelRatio()}`);
+    const q = base.quality; if (q < 2) base.setQuality(q + 1); else if (hs.res > 0.9) hs.res = 0.85; else if (q < 3) base.setQuality(3); else if (hs.res > 0.6) hs.res -= 0.13; else return;   // a sharp picture matters more than glow and mirrors
+    keepPicture();
   }
+  function keepPicture() { fitPicture(); localStorage.setItem('ratha.picture', JSON.stringify({ q: base.quality, res: hs.res })); remote.log(`picture: effects level ${base.quality}, ${Math.round(hs.res * 100)} % of the screen's resolution`); }
+  /** Every pixel of the screen, or the part of them this phone can manage. Again after each turn of the phone. */
+  function fitPicture() { if (!hs.on) return; renderer.setPixelRatio(sharpRatio(renderer.domElement) * hs.res); stage.resize(); }
+  addEventListener('resize', fitPicture); visualViewport?.addEventListener('resize', fitPicture);
 
   // ---------- menu: four pages, opened with the back button ----------
   const menu = { group: new THREE.Group(), buttons: [], page: 0, slots: [], tabs: [] }; menu.group.visible = false; scene.add(menu.group);
@@ -468,9 +473,10 @@ onSeen: (kind, what, learned) => showRemote(learned), spray: () => !!life.blaze.
   }
   function quickPause() { hs.live = false; hs.wasFull = false; pinMenu(false); sound.silence(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); quickHint(); }
   function stereoOn() {
-    renderer.setPixelRatio(Math.min(1.5, devicePixelRatio)); stage.resize(); hs.stereo = createHeadsetRenderer(renderer, base); Object.assign(hs.stereo.cfg, hs.cfg); base.setQuality(Math.max(0, (+localStorage.getItem('ratha.effects') || 0) - 1));   // start near what this phone managed last time
+    let kept = {}; try { kept = JSON.parse(localStorage.getItem('ratha.picture')) || {}; } catch { /* first time */ }   // start one step better than what this phone managed last time
+    hs.stereo = createHeadsetRenderer(renderer, base); Object.assign(hs.stereo.cfg, hs.cfg); base.setQuality(Math.max(0, (kept.q || 0) - (kept.res < 1 ? 0 : 1))); hs.res = Math.min(1, (kept.res || 1) + 0.13); hs.raised = false; hs.slow = hs.fast = 0;
     stage.setRender((sc, cam) => hs.stereo.render(sc, cam));
-    root.classList.add('hs-mode'); hs.on = true; hs.live = false; hs.centered = false;
+    root.classList.add('hs-mode'); hs.on = true; hs.live = false; hs.centered = false; fitPicture();
   }
   function quickStart() { S.mode = 'cardboard'; addEventListener('deviceorientation', onOrient); stereoOn(); root.classList.add('hs-on'); face(now().x, now().z); quickHint(); }
   async function hsStart() {
@@ -585,7 +591,7 @@ onSeen: (kind, what, learned) => showRemote(learned), spray: () => !!life.blaze.
   if (query.debug) window.rathaVR = { THREE, S, hs, bays, camera, base, life, fx, remote, renderer, scene, info, menu, done, take, release, activate, back, enter, jump, walkTo, pinMenu, pickAt, yawOffset, goLive, tell, look: (y, p = 0) => { yaw = y; pitch = p; } };
   stage.setRender(drawPlain); refreshBoards(); if (quick) quickStart(); else launch();
   return () => {
-    offF(); offA(); offV(); xrSession?.end().catch(() => {}); hsStop(); sound.silence(); remote.dispose(); base.dispose(); removeEventListener('popstate', onPop); document.removeEventListener('fullscreenchange', onFs);
+    offF(); offA(); offV(); xrSession?.end().catch(() => {}); hsStop(); sound.silence(); remote.dispose(); base.dispose(); removeEventListener('resize', fitPicture); visualViewport?.removeEventListener('resize', fitPicture); removeEventListener('popstate', onPop); document.removeEventListener('fullscreenchange', onFs);
     removeEventListener('pointerup', onUp); removeEventListener('keydown', onKey); removeEventListener('keyup', onKey); removeEventListener('deviceorientation', onOrient); document.removeEventListener('mousemove', onMouse); document.removeEventListener('pointerlockchange', onLock);
     if (document.pointerLockElement) document.exitPointerLock(); stage.dispose();
   };

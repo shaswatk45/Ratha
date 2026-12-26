@@ -23,7 +23,7 @@ export async function arcoreReady() {
 
 // ---------- the phone knows where it is ----------
 /** Must be called straight from a tap. `root` stays usable on top of the picture (DOM overlay). */
-export async function openArcore(renderer, { root, scale = 0.8, onFrame, onPress, onRelease, onEnd }) {
+export async function openArcore(renderer, { root, scale = 1, onFrame, onPress, onRelease, onEnd }) {
   const session = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['hit-test', 'camera-access'], optionalFeatures: ['local-floor', 'anchors', 'dom-overlay'], domOverlay: { root } });
   let over = false, hitSource = null; const gl = renderer.getContext();
   session.addEventListener('end', () => { over = true; hitSource = null; renderer.setRenderTarget(null); onEnd?.(); });
@@ -37,14 +37,14 @@ export async function openArcore(renderer, { root, scale = 0.8, onFrame, onPress
     const target = new THREE.WebGLRenderTarget(W, H, { format: THREE.RGBAFormat, type: THREE.UnsignedByteType, colorSpace: renderer.outputColorSpace, stencilBuffer: false });
     target.isXRRenderTarget = true; renderer.setRenderTargetFramebuffer(target, layer.framebuffer);   // the screen belongs to the session now
 
-    const f = { dt: 0, tracked: false, pose: new THREE.Matrix4(), camVP: new THREE.Matrix4(), texture: null, hit: null }, view = new THREE.Matrix4(), up = new THREE.Vector3(); let last = 0;
+    const f = { dt: 0, tracked: false, pose: new THREE.Matrix4(), camVP: new THREE.Matrix4(), texture: null, size: new THREE.Vector2(1920, 1080), hit: null }, view = new THREE.Matrix4(), up = new THREE.Vector3(); let last = 0;
     const step = (t, frame) => {
       if (over) return; session.requestAnimationFrame(step);
       f.dt = Math.min(0.1, last ? (t - last) / 1000 : 0.016); last = t; f.hit = null; f.texture = null;
       const seen = frame.getViewerPose(space), v = seen?.views[0]; f.tracked = !!v && !seen.emulatedPosition;
       if (v) {
         f.pose.fromArray(v.transform.matrix); f.camVP.fromArray(v.projectionMatrix).multiply(view.fromArray(v.transform.inverse.matrix));
-        if (v.camera) { picture.sourceTexture = binding.getCameraImage(v.camera); f.texture = picture; }   // valid for this frame only
+        if (v.camera) { picture.sourceTexture = binding.getCameraImage(v.camera); f.texture = picture; f.size.set(v.camera.width, v.camera.height); }   // valid for this frame only
         for (const r of hitSource ? frame.getHitTestResults(hitSource) : []) {   // the nearest level surface
           const p = r.getPose(space); if (!p) continue; const m = p.transform.matrix; up.set(m[4], m[5], m[6]); if (up.normalize().y < 0.85) continue;
           f.hit = { point: new THREE.Vector3(m[12], m[13], m[14]), result: r }; break;
@@ -66,11 +66,11 @@ const EYE = 1.5, HALF_LONG = Math.tan(rad(33));   // a phone's main camera sees 
 export async function openCamera(renderer, { onFrame, onPress, onRelease, onDrag, video: ready = null }) {
   const video = ready || document.createElement('video');
   if (!ready) {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false });
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
     video.muted = video.playsInline = true; video.srcObject = stream; try { await video.play(); } catch (e) { stream.getTracks().forEach(t => t.stop()); throw e; }
   }
   const texture = new THREE.VideoTexture(video), canvas = renderer.domElement; texture.generateMipmaps = false;
-  const f = { dt: 0, tracked: true, pose: new THREE.Matrix4(), camVP: new THREE.Matrix4(), texture: null, hit: null };
+  const f = { dt: 0, tracked: true, pose: new THREE.Matrix4(), camVP: new THREE.Matrix4(), texture: null, size: new THREE.Vector2(1280, 960), hit: null };
   const q = new THREE.Quaternion(), at = new THREE.Vector3(0, EYE, 0), one = new THREE.Vector3(1, 1, 1), e = new THREE.Euler(0, 0, 0, 'YXZ'), inv = new THREE.Matrix4(), dir = new THREE.Vector3(), past = [];
   let orient = null, over = false, last = 0, yaw = 0, pitch = -0.35, drag = null, pulled = 0, taken = 0;
   const onOrient = o => { if (o.alpha != null) orient = o; };
@@ -86,7 +86,7 @@ export async function openCamera(renderer, { onFrame, onPress, onRelease, onDrag
     // the picture is older than the sensor: it belongs where the head was when it was taken
     const when = taken || performance.now() - 80, old = past.findLast(p => p.t <= when) || past[0];
     const w = video.videoWidth || 4, h = video.videoHeight || 3, tx = w >= h ? HALF_LONG : (HALF_LONG * w) / h, ty = (tx * h) / w, n = 0.05;
-    f.camVP.makePerspective(-tx * n, tx * n, ty * n, -ty * n, n, 60).multiply(inv.compose(at, old.q, one).invert()); f.texture = video.videoWidth ? texture : null;
+    f.camVP.makePerspective(-tx * n, tx * n, ty * n, -ty * n, n, 60).multiply(inv.compose(at, old.q, one).invert()); f.texture = video.videoWidth ? texture : null; f.size.set(w, h);
     dir.set(0, 0, -1).applyQuaternion(q); f.hit = dir.y < -0.12 ? { point: dir.clone().multiplyScalar(EYE / -dir.y).add(at), result: null } : null;
     onFrame(f);
   };
@@ -111,20 +111,25 @@ function shell() {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
 }
 
-export function createRoom(renderer, { size = 1536 } = {}) {
+export function createRoom(renderer, { size = 2048 } = {}) {
   const memory = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false, generateMipmaps: false }), geo = shell();
-  const u = { uCam: { value: null }, uMem: { value: memory.texture }, uCamVP: { value: new THREE.Matrix4() }, uAt: { value: new THREE.Vector3() }, uLive: { value: 0 }, uPast: { value: 0.55 } };
+  const u = { uCam: { value: null }, uMem: { value: memory.texture }, uCamVP: { value: new THREE.Matrix4() }, uAt: { value: new THREE.Vector3() }, uLive: { value: 0 }, uPast: { value: 0.55 }, uTexel: { value: new THREE.Vector2(1 / 1920, 1 / 1080) }, uCrisp: { value: 0.4 } };
   const look = new THREE.ShaderMaterial({
     uniforms: u, side: THREE.DoubleSide, depthTest: false, depthWrite: false, toneMapped: false, fog: false,
     vertexShader: 'uniform vec3 uAt; varying vec3 vP; varying vec2 vU; void main(){ vP = position + uAt; vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform sampler2D uCam, uMem; uniform mat4 uCamVP; uniform vec3 uAt; uniform float uLive, uPast; varying vec3 vP; varying vec2 vU;
+    fragmentShader: `uniform sampler2D uCam, uMem; uniform mat4 uCamVP; uniform vec3 uAt; uniform float uLive, uPast, uCrisp; uniform vec2 uTexel; varying vec3 vP; varying vec2 vU;
+      // a phone camera is soft and the lens enlarges it: lift the edges, but never beyond what lies next to them, so no halos appear
+      vec3 crisp(vec2 t){
+        vec2 d = max(uTexel, 0.75 * fwidth(t)); vec3 c = texture2D(uCam, t).rgb, a = texture2D(uCam, t + vec2(d.x, 0.0)).rgb, b = texture2D(uCam, t - vec2(d.x, 0.0)).rgb, e = texture2D(uCam, t + vec2(0.0, d.y)).rgb, f = texture2D(uCam, t - vec2(0.0, d.y)).rgb;
+        return clamp(c + uCrisp * (4.0 * c - a - b - e - f), min(c, min(min(a, b), min(e, f))) - 0.03, max(c, max(max(a, b), max(e, f))) + 0.03);
+      }
       void main(){
         vec4 c = uCamVP * vec4(vP, 1.0); vec2 n = c.xy / max(c.w, 0.0001);
         float live = uLive * step(0.01, c.w) * (1.0 - smoothstep(0.955, 0.995, max(abs(n.x), abs(n.y))));
         vec4 m = texture2D(uMem, vU); vec3 past = m.rgb / max(m.a, 0.004); past = mix(vec3(dot(past, vec3(0.3, 0.59, 0.11))), past, 0.7) * uPast;
         vec2 g = abs(fract(vP.xz * 2.0) - 0.5); float line = (1.0 - smoothstep(0.0, 0.03, 0.5 - max(g.x, g.y))) * step(vP.y, uAt.y + 0.001);
         vec3 col = mix(vec3(0.075, 0.082, 0.055) + 0.05 * line, past, m.a);         // never seen yet: plain olive, with lines on the floor every half metre
-        gl_FragColor = vec4(mix(col, texture2D(uCam, clamp(n * 0.5 + 0.5, 0.0, 1.0)).rgb, live), 1.0);
+        gl_FragColor = vec4(mix(col, crisp(clamp(n * 0.5 + 0.5, 0.0, 1.0)), live), 1.0);
       }`,
   });
   const mesh = new THREE.Mesh(geo, look); mesh.frustumCulled = false; mesh.renderOrder = -1000;
@@ -135,7 +140,7 @@ export function createRoom(renderer, { size = 1536 } = {}) {
     fragmentShader: `uniform sampler2D uCam; uniform mat4 uCamVP; varying vec3 vP;
       void main(){ vec4 c = uCamVP * vec4(vP, 1.0); vec2 n = c.xy / max(c.w, 0.0001); float e = max(abs(n.x), abs(n.y)); if (c.w < 0.01 || e > 0.985) discard; gl_FragColor = vec4(texture2D(uCam, n * 0.5 + 0.5).rgb, 0.65 * (1.0 - smoothstep(0.86, 0.985, e))); }`,
   })); paint.frustumCulled = false;
-  const flat = new THREE.Scene(), cam = new THREE.Camera(), clear = new THREE.Color(); flat.add(paint); let every = 2, n = 0, set = false;
+  const flat = new THREE.Scene(), cam = new THREE.Camera(), clear = new THREE.Color(); flat.add(paint); let every = 3, n = 0, set = false;
   function wipe() { const a = renderer.getClearAlpha(); renderer.getClearColor(clear); renderer.setRenderTarget(memory); renderer.setClearColor(0, 0); renderer.clear(true, false, false); renderer.setRenderTarget(null); renderer.setClearColor(clear, a); }
   return {
     mesh, uniforms: u, set paintEvery(v) { every = v; },
@@ -146,7 +151,7 @@ export function createRoom(renderer, { size = 1536 } = {}) {
       if (fresh) { at.set(eye.x, floorY, eye.z); wipe(); set = true; } else at.y = floorY; mesh.position.copy(at);
     },
     update(f) {
-      u.uCam.value = f.texture; u.uCamVP.value.copy(f.camVP); u.uLive.value = f.texture ? 1 : 0;
+      u.uCam.value = f.texture; u.uCamVP.value.copy(f.camVP); u.uLive.value = f.texture ? 1 : 0; u.uTexel.value.set(1 / f.size.x, 1 / f.size.y);
       if (!f.texture || !f.tracked || n++ % every) return; const auto = renderer.autoClear; renderer.autoClear = false; renderer.setRenderTarget(memory); renderer.render(flat, cam); renderer.setRenderTarget(null); renderer.autoClear = auto;
     },
     forget() { set = false; },
@@ -160,7 +165,7 @@ export function createRoom(renderer, { size = 1536 } = {}) {
 export function createEyes(renderer, cfg) {
   const eyes = [new THREE.PerspectiveCamera(), new THREE.PerspectiveCamera()]; eyes.forEach(e => (e.matrixAutoUpdate = e.matrixWorldAutoUpdate = false));
   const clear = new THREE.Color(), turn = new THREE.Matrix4(), side = new THREE.Matrix4(), size = new THREE.Vector4(); let angle = null;
-  const layout = src => { const css = src.cssLong, sep = THREE.MathUtils.clamp(cfg.sep ?? defaultSep(css), css * 0.25, css * 0.75); return { css, sep, k: Math.max(src.W, src.H) / css, vw: Math.min(sep, css - sep) }; };
+  const layout = src => { const css = src.cssLong, sep = THREE.MathUtils.clamp(cfg.sep ?? defaultSep(css, src.kind === 'arcore' ? 1 : undefined), css * 0.25, css * 0.75); return { css, sep, k: Math.max(src.W, src.H) / css, vw: Math.min(sep, css - sep) }; };
 
   /** The screen may stand upright while the phone lies sideways in the headset, either way round: gravity tells. */
   function rollOf(src, pose) {
@@ -186,6 +191,7 @@ export function createEyes(renderer, cfg) {
       const w = Math.abs(c) * long + Math.abs(s) * short, h = Math.abs(s) * long + Math.abs(c) * short, x = W / 2 + (o * sep * k * c) / 2, y = H / 2 + (o * sep * k * s) / 2;
       port(x - w / 2, y - h / 2, w, h); renderer.render(scene, e);
     });
+    if (!cfg.mono) { const t = k * 2, c2 = Math.abs(c), s2 = Math.abs(s); port(W / 2 - (t * c2 + W * s2) / 2, H / 2 - (H * c2 + t * s2) / 2, t * c2 + W * s2, H * c2 + t * s2); renderer.setClearColor(0x000000, 1); renderer.clear(); }   // a thin black line between the two
     renderer.autoClear = auto; renderer.setClearColor(clear, alpha); if (!rt) renderer.setScissorTest(false);
   }
   return { cfg, layout, head, render, eyes, get angle() { return angle; } };

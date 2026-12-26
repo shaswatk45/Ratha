@@ -4,8 +4,10 @@ import { healthCss } from '../core/dom.js';
 
 export function canvasPanel(w, h, pxPerM = 320) {
   const c = document.createElement('canvas'); c.width = Math.round(w * pxPerM); c.height = Math.round(h * pxPerM);
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false, fog: false }));
+  // letters are nearly always drawn smaller than on the canvas: half a step towards the finer copy keeps their edges crisp
+  mesh.material.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', 'diffuseColor *= texture2D(map, vMapUv, -0.6);'); };
   return { c, g: c.getContext('2d'), tex, mesh, s: pxPerM / 100 };
 }
 export const F = (g, size, fam = 'Barlow Condensed', weight = 600) => (g.font = `${weight} ${size}px "${fam}"`);

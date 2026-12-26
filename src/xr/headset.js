@@ -3,8 +3,13 @@
 // in CSS pixels. Headsets differ, so the user sets it once with a slider (saved on the phone).
 import * as THREE from 'three';
 
+// Chrome's "Desktop site" squeezes a 980 px wide page onto the phone; this is how much smaller a CSS pixel is then (1 = not at all)
+const squeeze = () => Math.min(1, visualViewport?.scale || 1);
+/** The pixel ratio that fills the real screen, pixel for pixel. Beyond 2560 pixels a phone lens shows no difference. */
+export const sharpRatio = canvas => Math.min(devicePixelRatio * squeeze(), 2560 / Math.max(1, canvas.clientWidth, canvas.clientHeight));
+
 // 63 mm (average lens spacing) at the 160 dpi CSS-pixel density of Android phones
-export const defaultSep = W => Math.round(Math.min(W / 2, 63 / 0.1588));
+export const defaultSep = (W, k = squeeze()) => Math.round(Math.min(W / 2, 63 / 0.1588 / k));
 
 const zee = new THREE.Vector3(0, 0, 1), q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)), eul = new THREE.Euler(), q0 = new THREE.Quaternion();
 /** Which way the head looks, from the last `deviceorientation` event. False while the phone has not reported anything. */
