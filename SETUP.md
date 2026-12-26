@@ -14,7 +14,7 @@ Three parts work together:
 |---|---|---|
 | [Git](https://git-scm.com/download/win) | any | getting the code |
 | [Node.js](https://nodejs.org) | 20 or newer (LTS) | building the web app |
-| [.NET SDK](https://dotnet.microsoft.com/download/dotnet/8.0) | 8 or newer | the backend (not needed if Unity 6 is installed: the backend uses the .NET inside Unity) |
+| [.NET SDK](https://dotnet.microsoft.com/download/dotnet/8.0) | 8 (a newer one alone is not enough) | the backend (not needed if Unity 6 is installed: the backend uses the .NET inside Unity) |
 | [Unity Hub](https://unity.com/download) + Unity **6000.6.10f1** (any Unity 6 works) with **Windows Build Support (Mono)** | | only to change or rebuild the Unity app |
 
 ## Quickest way

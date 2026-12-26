@@ -42,7 +42,7 @@ TOOLS, REQUIRED
 | Tool | What it does here | Install command | CHECK |
 | Git | downloads the code | winget install --id Git.Git -e | git --version |
 | Node.js LTS (20.19+, or 22.12 and newer), comes with npm | installs the web packages and builds the web app | winget install --id OpenJS.NodeJS.LTS -e | node --version ; npm.cmd --version |
-| .NET 8 SDK (the SDK, not only the Runtime) | compiles and runs the C# backend | winget install --id Microsoft.DotNet.SDK.8 -e | dotnet --list-sdks shows a line starting with 8. or higher |
+| .NET 8 SDK (the SDK, not only the Runtime) | compiles and runs the C# backend | winget install --id Microsoft.DotNet.SDK.8 -e | dotnet --list-sdks shows a line starting with 8. (9 or 10 alone is not enough) |
 | Google Chrome | shows the web app | winget install --id Google.Chrome -e | it opens |
 If winget is missing: update "App Installer" in the Microsoft Store, or download from https://git-scm.com/download/win ,
 https://nodejs.org (LTS) and https://dotnet.microsoft.com/download/dotnet/8.0 (SDK, Windows x64).
@@ -134,7 +134,8 @@ DEMO ORDER
 TROUBLESHOOTING
 - "running scripts is disabled on this system": write npm.cmd instead of npm, and use start.bat, not start.ps1.
 - "node", "git" or "dotnet" is not recognized: open a new terminal or refresh the path as shown above.
-- "No .NET SDK found": the Runtime was installed instead of the SDK. Install Microsoft.DotNet.SDK.8.
+- "No .NET SDK found", or "You must install or update .NET to run this application": the .NET 8 SDK is missing (only the
+  Runtime, or only .NET 9 or 10, is installed). Install Microsoft.DotNet.SDK.8 next to what is there.
 - Port 5173 is already in use: a backend is already running. Use it, or close the window titled "RATHA C# backend".
 - npm install fails: check the internet connection, run it again, and make sure the folder is not in OneDrive.
 - The phone cannot open the page, in this order: same network? Address starts with https and ends with :5443/vr ? Laptop's
@@ -188,7 +189,7 @@ npm run backend    # http://localhost:5173 and https://<laptop-ip>:5443
 
 Open **http://localhost:5173/backend** for a live status page of the C# server: runtime, memory, time per simulator tick, connected devices and API calls by route. `npm run backend:test` runs the parity test.
 
-`backend/run.ps1` uses an installed .NET 8+ SDK, or the one that ships inside Unity 6, so nothing extra has to be downloaded. The first run may bring up a Windows Firewall prompt for `dotnet.exe`; allow it on *Private* networks so the phone can connect.
+`backend/run.ps1` uses an installed .NET 8 SDK, or the one that ships inside Unity 6, so nothing extra has to be downloaded. The first run may bring up a Windows Firewall prompt for `dotnet.exe`; allow it on *Private* networks so the phone can connect.
 
 The C# backend and the Node server are interchangeable: same REST and WebSocket API, same data file, same trained model (`public/models/pdm.json`). Run one at a time. Only the C# backend has `/api/ask`, `/api/diagnose` and `/api/vehicles/{id}/whatif`, which the Unity app uses.
 
