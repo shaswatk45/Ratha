@@ -1,6 +1,6 @@
 // RATHA: everything that moves on the VR base, and the events that can be started or that start by themselves.
 //   always      convoy on the ring road, crew and a marching platoon, crane, welder, radar, tanks firing on the range
-//   on request  drive any vehicle and fire on the range, ride the helicopter, inspection drone, engine-fire drill, flypast, dust storm, scramble
+//   on request  drive any vehicle and fire on the range, fly the helicopter, inspection drone, engine-fire drill, flypast, dust storm, scramble
 import * as THREE from 'three';
 import { RealVehicle, LAYER, shapeOf, CAMOUFLAGE } from './realvehicle.js';
 import { Batch, HALL, KIND, surfaceMaterial, surfaceUniforms } from './surfaces.js';
@@ -138,16 +138,42 @@ export function createLife({ stage, base, fx, sound, tell, duty, onScanned, addY
   const disc = new THREE.Mesh(new THREE.CircleGeometry(5.7, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x2a2a22, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })); disc.position.y = 4.06; heli.add(disc);
   const tb2 = new Batch(); for (let i = 0; i < 3; i++) tb2.add(box(1.1, 0.1, 0.03).translate(0.55, 0, 0), DK, [0, 0, 0], [0, 0, i * 2.094]); const tail = solidMesh(tb2); tail.position.set(-7.3, 3.3, 0.2); heli.add(tail); heli.rotation.order = 'YZX'; heli.position.set(PAD.x, 0, PAD.z); heli.rotation.y = -2.2; group.add(heli);
   const route = new THREE.CatmullRomCurve3([[62, 0, 78], [62.5, 13, 80], [56, 25, 106], [2, 31, 158], [-64, 36, 176], [-126, 40, 100], [-128, 42, 0], [-60, 40, -82], [46, 40, -78], [122, 38, -12], [108, 28, 56], [80, 15, 76], [63, 7, 78], [62, 0, 78]].map(p => V(...p)), false, 'centripetal'); route.arcLengthDivisions = 400;
-  const fly = { t: 0, on: false, ride: false, spin: 0, len: 58 }; let heliYaw = -2.2;
-  function heliStart(ride) { if (fly.on) { if (ride) tell('HELICOPTER IS IN THE AIR', 'Wait on the pad until it lands.'); return false; } fly.on = true; fly.ride = ride; fly.t = -4.5; if (!ride) tell('HELICOPTER TAKING OFF', 'From the pad on the right side of the yard.'); return true; }
+  //   three states: parked; `auto` flies the round of the base; otherwise whoever is on board flies it. Getting out always works, at once.
+  const fly = { t: 0, on: false, ride: false, auto: true, spin: 0, len: 58, v: V(), air: 0, stick: { x: 0, y: 0 }, look: V(0, 0, 1), join: V() }; let heliYaw = -2.2;
+  const parkHeli = () => { heli.position.set(PAD.x, 0, PAD.z); heliYaw = -2.2; heli.rotation.set(0, heliYaw, 0); fly.v.set(0, 0, 0); fly.join.set(0, 0, 0); };
+  const onPad = () => Math.hypot(heli.position.x - PAD.x, heli.position.z - PAD.z) < 3 && heli.position.y < 1;
+  /** Lowest height at a place: ground, or the top of the building that stands there. */
+  function heliFloor(x, z) { let y = groundY(x, z); if (Math.abs(x) < HALL.x + 6 && Math.abs(z) < HALL.z + 6) y = HALL.h + 2.5; for (const [x0, x1, z0, z1, top] of base.blocks) if (x > x0 - 6 && x < x1 + 6 && z > z0 - 6 && z < z1 + 6) y = Math.max(y, top + 1); return y; }
+  function heliStart() { if (fly.on || !onPad()) return false; parkHeli(); Object.assign(fly, { on: true, auto: true, ride: false, t: -4.5 }); tell('HELICOPTER TAKING OFF', 'From the pad on the right side of the yard.'); return true; }
+  /** Climb in. Nothing happens until the stick is pushed or the tour is asked for. */
+  function board(tour = false) { if (fly.ride) return; if (far(heli.position) > 15 || (fly.on && heli.position.y > 1)) parkHeli(); Object.assign(fly, { on: true, ride: true, auto: tour, t: -2, air: 0 }); fly.v.set(0, 0, 0); sound.clunk(); tell('HELICOPTER', tour ? 'A flight round the base. Back button: get out.' : 'Stick forward: fly where you look. Trigger: guided tour. Back: get out.', 7); }
+  /** The trigger on board: guided tour or your own hands on the stick. */
+  function swapPilot() {
+    if (!fly.ride) return; sound.tick(); fly.auto = !fly.auto; fly.v.set(0, 0, 0); if (!fly.auto) return tell('YOU HAVE CONTROL', 'Stick forward: fly where you look. Look up to climb, down to land.');
+    let best = 0, bd = 1e9; if (heli.position.y > 2) for (let i = 0; i <= 90; i++) { route.getPointAt(ease(i / 100), tmp); const d = tmp.distanceTo(heli.position); if (d < bd) { bd = d; best = i / 100; } }
+    fly.t = best > 0 ? best * fly.len : -1.5; route.getPointAt(ease(best), tmp); fly.join.copy(heli.position).sub(tmp); tell('GUIDED TOUR', 'Trigger: fly it yourself. Back: get out.');
+  }
+  /** Out of the helicopter at once. In the air you are set down at the pad; where it has landed, you step out beside it. */
+  function leave() {
+    if (!fly.ride) return; const p = heli.position, down = p.y - groundY(p.x, p.z) < 1.2 && heliFloor(p.x, p.z) < 3; if (!down) parkHeli(); if (fly.air > 12) duty('heli'); Object.assign(fly, { on: false, ride: false, auto: true }); heli.rotation.x = heli.rotation.z = 0; heli.position.y = groundY(p.x, p.z);
+    const c = Math.cos(heliYaw), s = -Math.sin(heliYaw), q = { x: p.x + c * 1.5 - s * 4.2, z: p.z + s * 1.5 + c * 4.2 }; push(q, 0.42); eye.set(q.x, groundY(q.x, q.z) + 1.65, q.z); sound.clunk();
+  }
   function heliTick(dt) {
     fly.spin += ((fly.on ? 1 : 0) - fly.spin) * (1 - Math.exp(-dt * 0.8)); if (fly.spin > 0.01) { rotor.rotation.y += dt * 34 * fly.spin; tail.rotation.z += dt * 60 * fly.spin; disc.material.opacity = 0.32 * fly.spin; }
-    if (fly.on) {
-      fly.t += dt; const k = clamp(fly.t / fly.len, 0, 1), u = ease(k); if (fly.t > 0) { route.getPointAt(u, tmp); route.getPointAt(Math.min(1, u + 0.012), tmp2); const dx = tmp2.x - tmp.x, dz = tmp2.z - tmp.z, sp = Math.hypot(tmp.x - heli.position.x, tmp.z - heli.position.z) / Math.max(dt, 1e-3); heli.position.copy(tmp); if (Math.hypot(dx, dz) > 0.5) { const want = Math.atan2(-dz, dx), d = clamp(wrapA(want - heliYaw), -0.7 * dt, 0.7 * dt); heliYaw += d; if (fly.ride) addYaw(d); heli.rotation.x = lerp(heli.rotation.x, clamp((-d / Math.max(dt, 1e-3)) * 0.5, -0.35, 0.35), dt * 2); } heli.rotation.z = lerp(heli.rotation.z, -clamp(sp / 40, 0, 1) * 0.16, dt * 2); heli.rotation.y = heliYaw; }
-      if (heli.position.y < 9 && Math.random() < dt * 22) { const a = Math.random() * 6.28; fx.dust(tmp.set(heli.position.x + Math.cos(a) * 5, 0, heli.position.z + Math.sin(a) * 5), 1.2, Math.cos(a) * 7, Math.sin(a) * 7); }
-      if (k >= 1) { fly.on = false; heli.rotation.x = heli.rotation.z = 0; heli.position.y = 0; if (fly.ride) { fly.ride = false; eye.set(PAD.x + 2, 1.65, PAD.z + 6); duty('heli'); tell('BACK ON THE GROUND', 'Click the helicopter to fly again.'); } }
+    const p = heli.position;
+    if (fly.on && !fly.auto) {
+      const { v, stick, look } = fly, low = heliFloor(p.x, p.z), h = p.y - low, l = Math.hypot(look.x, look.z) || 1, fx2 = look.x / l, fz = look.z / l, free = clamp(h / 7, 0, 1), up2 = Math.abs(look.y) < 0.1 ? 0 : look.y;
+      let vy = stick.y > 0.1 ? up2 * 20 * stick.y : 0; if (stick.y > 0.1 && h < 8 && look.y > -0.2) vy = Math.max(vy, 5.5 * fly.spin);
+      const k = 1 - Math.exp(-dt * 1.3); v.x += ((fx2 * stick.y * 30 - fz * stick.x * 16) * free - v.x) * k; v.z += ((fz * stick.y * 30 + fx2 * stick.x * 16) * free - v.z) * k; v.y += (vy - v.y) * (1 - Math.exp(-dt * 2.2));
+      const ahead = heliFloor(p.x + v.x * 0.9, p.z + v.z * 0.9), slow = p.y < ahead - 1 && ahead > 3 ? 0.15 : 1; p.x = clamp(p.x + v.x * dt * slow, -230, 230); p.z = clamp(p.z + v.z * dt * slow, -150, 415); p.y = Math.min(95, p.y + v.y * dt); if (slow < 1) p.y = Math.min(ahead + 1, p.y + 15 * dt); const under = heliFloor(p.x, p.z); if (p.y < under) { p.y = Math.min(under, p.y + 16 * dt); v.y = Math.max(0, v.y); }
+      if (h > 0.4) { fly.air += dt; const d = clamp(wrapA(Math.atan2(-fz, fx2) - heliYaw), -1.1 * dt, 1.1 * dt); heliYaw += d; }
+      const c = Math.cos(heliYaw), s = -Math.sin(heliYaw), along = v.x * c + v.z * s, side = -v.x * s + v.z * c; heli.rotation.z = lerp(heli.rotation.z, -clamp(along / 30, -1, 1) * 0.17, dt * 2.5); heli.rotation.x = lerp(heli.rotation.x, clamp(side / 16, -1, 1) * 0.2, dt * 2.5); heli.rotation.y = heliYaw;
+    } else if (fly.on) {
+      fly.t += dt; const k = clamp(fly.t / fly.len, 0, 1), u = ease(k); if (fly.t > 0) { if (fly.ride) fly.air += dt; route.getPointAt(u, tmp); route.getPointAt(Math.min(1, u + 0.012), tmp2); const dx = tmp2.x - tmp.x, dz = tmp2.z - tmp.z; tmp.add(fly.join.multiplyScalar(Math.exp(-dt * 0.5))); const sp = Math.hypot(tmp.x - p.x, tmp.z - p.z) / Math.max(dt, 1e-3); p.copy(tmp); if (Math.hypot(dx, dz) > 0.5) { const want = Math.atan2(-dz, dx), d = clamp(wrapA(want - heliYaw), -0.7 * dt, 0.7 * dt); heliYaw += d; if (fly.ride) addYaw(d); heli.rotation.x = lerp(heli.rotation.x, clamp((-d / Math.max(dt, 1e-3)) * 0.5, -0.35, 0.35), dt * 2); } heli.rotation.z = lerp(heli.rotation.z, -clamp(sp / 40, 0, 1) * 0.16, dt * 2); heli.rotation.y = heliYaw; }
+      if (k >= 1) { p.y = 0; heli.rotation.x = heli.rotation.z = 0; if (fly.ride) { leave(); tell('BACK ON THE GROUND', 'Click the helicopter to fly again.'); } else fly.on = false; }
     }
-    if (fly.ride) { heli.updateMatrixWorld(true); heli.localToWorld(eye.set(0.5, 2.15, 1.75)); }
+    if (fly.on && p.y - groundY(p.x, p.z) < 9 && Math.random() < dt * 22 * fly.spin) { const a = Math.random() * 6.28; fx.dust(tmp.set(p.x + Math.cos(a) * 5, groundY(p.x, p.z), p.z + Math.sin(a) * 5), 1.2, Math.cos(a) * 7, Math.sin(a) * 7); }
+    if (fly.ride) { heli.updateMatrixWorld(true); heli.localToWorld(fly.auto ? eye.set(0.5, 2.15, 1.75) : eye.set(3.3, 2.05, 0)); }
     sound.loop('heli', 'rotor', fly.spin * Math.min(0.8, 14 / (8 + far(heli.position))) * (fly.ride ? 0.5 : 1));
   }
 
@@ -217,12 +243,12 @@ export function createLife({ stage, base, fx, sound, tell, duty, onScanned, addY
   // ---------- storm, scramble ----------
   let storm = 0, scramble = 0; const later = []; const after = (s, f) => later.push({ s, f });
   function stormTick(dt) { storm = Math.max(0, storm - dt); base.storm += ((storm > 4 ? 0.9 : 0) - base.storm) * (1 - Math.exp(-dt * 0.45)); if (base.storm > 0.05 && Math.random() < dt * 34 * base.storm && base.indoors < 0.7) fx.streak(tmp.set(eye.x - 14 + R(6), eye.y + R(2.5), eye.z + R(14)), 16); sound.loop('wind', 'wind', 0.03 * (1 - base.indoors) + 0.6 * base.storm * (1 - 0.6 * base.indoors)); }
-  function scrambleStart() { if (scramble > 0) return; scramble = 34; base.setAlarm(true); tell('SCRAMBLE', 'All crews to their vehicles.'); duty('scramble'); bodies.forEach((b, i) => { if (b.fleet && !b.model.goal.pack && b !== driver?.b) after(1.5 + i * 0.35, () => { b.model.goal.lights = 1; b.model.setEngineRunning(true); }); }); after(5, () => heliStart(false)); after(9, () => (salvo = 9)); after(15, jetsStart); after(33, () => bodies.forEach(b => { if (b.fleet && b !== driver?.b) { b.model.goal.lights = 0; b.model.setEngineRunning(false); } })); }
+  function scrambleStart() { if (scramble > 0) return; scramble = 34; base.setAlarm(true); tell('SCRAMBLE', 'All crews to their vehicles.'); duty('scramble'); bodies.forEach((b, i) => { if (b.fleet && !b.model.goal.pack && b !== driver?.b) after(1.5 + i * 0.35, () => { b.model.goal.lights = 1; b.model.setEngineRunning(true); }); }); after(5, heliStart); after(9, () => (salvo = 9)); after(15, jetsStart); after(33, () => bodies.forEach(b => { if (b.fleet && b !== driver?.b) { b.model.goal.lights = 0; b.model.setEngineRunning(false); } })); }
 
   // ---------- things that can be clicked, besides vehicles ----------
   const ghost = new THREE.MeshBasicMaterial({ visible: false });
   function actor(w, h, d, parent, at, label, run) { const m = new THREE.Mesh(box(w, h, d), ghost); m.position.set(...at); parent.add(m); const a = { mesh: m, label, run, off: false }; m.userData.actor = a; actors.push(a); return a; }
-  actor(8, 3.6, 3.2, heli, [0, 2, 0], ['Helicopter', 'climb in and fly'], () => { if (heliStart(true)) { sound.clunk(); tell('HOLD ON', 'Taking off for a flight round the base.'); } });
+  actor(8, 3.6, 3.2, heli, [0, 2, 0], ['Helicopter', 'climb in'], () => board());
   function drop() { if (!blaze.held) return; blaze.held = false; extActor.off = false; ext.position.set(blaze.b.x + (blaze.b.z < 0 ? 2.6 : -2.6), 0, blaze.b.z + (blaze.b.z < 0 ? 6.6 : -6.6)); ext.scale.setScalar(1); ext.rotation.set(0, 0, 0); }
   const extActor = actor(0.8, 1.4, 0.8, ext, [0, 0.35, 0], ['Fire extinguisher', 'take it'], () => { blaze.held = true; extActor.off = true; sound.take(); tell('AIM AT THE FLAMES', 'Hold the trigger to spray. Stay within 12 metres.'); }); extActor.off = true;
   actor(1.2, 0.8, 1, drone, [0, 0, 0], ['Inspection drone', 'scan the nearest vehicle'], () => scanStart(nearestFleet()));
@@ -234,9 +260,9 @@ export function createLife({ stage, base, fx, sound, tell, duty, onScanned, addY
 
   // ---------- the base by itself: something happens every half minute or so ----------
   let quiet = 24, turnNo = 0, fxTime = 0; const PLAN = ['jets', 'heli', 'fire', 'salvo', 'storm', 'jets', 'heli', 'scramble'];
-  const run = { jets: jetsStart, heli: () => heliStart(false), fire: () => fireStart(nearestFleet()), salvo: () => { salvo = 9; tell('SALVO ON THE RANGE', 'Four tanks firing, straight ahead of the hall.'); }, storm: () => { storm = 26; tell('DUST STORM', 'Visibility is dropping. It passes in half a minute.'); duty('storm'); }, scramble: scrambleStart };
+  const run = { jets: jetsStart, heli: heliStart, fire: () => fireStart(nearestFleet()), salvo: () => { salvo = 9; tell('SALVO ON THE RANGE', 'Four tanks firing, straight ahead of the hall.'); }, storm: () => { storm = 26; tell('DUST STORM', 'Visibility is dropping. It passes in half a minute.'); duty('storm'); }, scramble: scrambleStart };
   const api = {
-    group, bodies, actors, targets, place, settle, push, run, fly, blaze, drive, driveTick, shoot, stepOut, drop, scanStart, nearestFleet, heli, climb: () => {}, get driver() { return driver?.b || null; }, get speed() { return Math.abs(driver?.b.v || 0) * 3.6; }, get reload() { return reload; }, get busy() { return blaze.on || scramble > 0; },
+    group, bodies, actors, targets, place, settle, push, run, fly, blaze, drive, driveTick, shoot, stepOut, drop, scanStart, nearestFleet, heli, board, swapPilot, leave, climb: () => {}, get driver() { return driver?.b || null; }, get speed() { return Math.abs(driver?.b.v || 0) * 3.6; }, get reload() { return reload; }, get busy() { return blaze.on || scramble > 0; },
     /** Vehicles that are close enough to be used now. */
     near: () => bodies.filter(b => !b.off && b.model.near && b.model.zones.length && b !== driver?.b),
     update(dt, { live, trigger }) {

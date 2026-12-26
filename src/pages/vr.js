@@ -309,14 +309,14 @@ onSeen: (kind, what, learned) => showRemote(learned), spray: () => !!life.blaze.
       if (S.mode === 'cardboard' && orientQuat(oq)) camera.quaternion.copy(oq).premultiply(qy.setFromAxisAngle(camera.up, yawOffset.v)); else camera.rotation.set(pitch, yaw, 0);
       camera.getWorldDirection(dirNow); fwd.copy(dirNow).setY(0).normalize(); right.crossVectors(fwd, camera.up).normalize(); readStick();
       if (hs.down && performance.now() - hs.down > 350 && !life.blaze.held) touchMove = true;   // without a remote: hold a finger on the screen to walk
-      if (life.driver) life.driveTick(dt, stick, dirNow); else if (!life.fly.ride) { if (active) walk(dt); camera.position.y = (S.perch ? TOWER.y : groundY(camera.position.x, camera.position.z)) + EYE; }
+      Object.assign(life.fly.stick, stick); life.fly.look.copy(dirNow); if (life.driver) life.driveTick(dt, stick, dirNow); else if (!life.fly.ride) { if (active) walk(dt); camera.position.y = (S.perch ? TOWER.y : groundY(camera.position.x, camera.position.z)) + EYE; }
     }
     hs.pulse = Math.max(0, hs.pulse - dt);
     life.update(dt, { live: S.mode === 'desktop' || (hs.on && hs.live), trigger: remote.down || hs.pulse > 0 || (locked && !!drag) || (hs.down && life.blaze.held) }); if (held || returning.length) { carry(dt); base.shadows(); }
     base.update(dt, camera.position); fx.lit.setScalar(THREE.MathUtils.lerp(1, 0.16, base.U.uNight.value)); fx.update(dt, renderer.domElement.height);
     camera.updateMatrixWorld(); camera.getWorldDirection(dirNow); upNow.set(0, 1, 0).applyQuaternion(camera.quaternion);
     if (capT > 0) { capT -= dt; if (capT <= 0) cap.mesh.visible = false; else { cap.mesh.visible = !menu.group.visible; hang(cap.mesh, 2.4, 0.27); } }
-    const d = life.driver; hud(d ? `${Math.round(life.speed)} km/h  ·  ${d.model.type === 'MBT' ? (life.reload > 0 ? 'RELOADING' : 'TRIGGER: FIRE') : 'STICK: DRIVE'}  ·  BACK: STEP OUT` : life.fly.ride ? `ALTITUDE ${Math.round(life.heli.position.y)} m  ·  LOOK AROUND` : life.blaze.held ? `FIRE ${Math.round(life.blaze.hp * 100)}%  ·  HOLD TRIGGER TO SPRAY` : S.perch ? 'BACK: DOWN TO THE GROUND' : ''); if (bar.mesh.visible) hang(bar.mesh, 1.6, -0.27, 1.25);
+    const d = life.driver; hud(d ? `${Math.round(life.speed)} km/h  ·  ${d.model.type === 'MBT' ? (life.reload > 0 ? 'RELOADING' : 'TRIGGER: FIRE') : 'STICK: DRIVE'}  ·  BACK: STEP OUT` : life.fly.ride ? `${Math.round(life.heli.position.y)} m  ·  ${life.fly.auto ? 'TRIGGER: FLY IT' : life.heli.position.y > 1.5 ? `${Math.round(Math.hypot(life.fly.v.x, life.fly.v.z) * 3.6)} km/h  ·  LOOK DOWN: LAND` : 'STICK: FLY  ·  TRIGGER: TOUR'}  ·  BACK: GET OUT` : life.blaze.held ? `FIRE ${Math.round(life.blaze.hp * 100)}%  ·  HOLD TRIGGER TO SPRAY` : S.perch ? 'BACK: DOWN TO THE GROUND' : ''); if (bar.mesh.visible) hang(bar.mesh, 1.6, -0.27, 1.25);
     if (S.mode === 'desktop' || S.mode === 'cardboard') tickGaze(dt);
     if (S.drill && !S.drill.done && S.mode !== 'xr') { const q = $('[data-panel] .mono', page); if (q) q.textContent = `JOB CARD · OPEN · ${Math.round((performance.now() - S.drill.t0) / 1000)} s`; }
   });
@@ -357,7 +357,7 @@ onSeen: (kind, what, learned) => showRemote(learned), spray: () => !!life.blaze.
   function pickAt(ndc) {
     ray.setFromCamera(ndc, camera);
     if (menu.group.visible) { const m = ray.intersectObjects(menu.buttons, false)[0]; if (m) { hs.dist = m.distance; return { kind: 'menu', obj: m.object }; } }
-    if (life.driver || life.fly.ride || life.blaze.held) { hs.dist = life.driver ? 40 : 6; return { kind: life.driver ? 'gun' : 'none', obj: camera }; }
+    if (life.driver || life.fly.ride || life.blaze.held) { hs.dist = life.driver ? 40 : 6; return { kind: life.driver ? 'gun' : life.fly.ride ? 'pilot' : 'none', obj: camera }; }
     if (held) { hs.dist = 0.8; return { kind: 'held', obj: held.obj }; }
     const near = life.near(), list = [...reading(), ...life.actors.filter(a => !a.off).map(a => a.mesh), base.floor, base.walkPlane];
     for (const b of near) list.push(...(b.fleet && b.model.state.pack > 0.97 ? b.model.pickables : b.model.zones));
@@ -376,6 +376,7 @@ onSeen: (kind, what, learned) => showRemote(learned), spray: () => !!life.blaze.
     if (hs.wantFull && navigator.userActivation?.isActive) { hs.wantFull = false; document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}); }
     if (t.kind === 'menu') { sound.tick(); t.obj.userData.btn?.run(); if (menu.group.visible) drawMenu(); }
     else if (t.kind === 'gun') life.shoot();
+    else if (t.kind === 'pilot') life.swapPilot();
     else if (t.kind === 'held') release();
     else if (t.kind === 'panel') { if (t.obj === info.mesh) select(null); }
     else if (t.kind === 'actor') { sound.tick(); t.actor.run(); }
@@ -387,14 +388,13 @@ onSeen: (kind, what, learned) => showRemote(learned), spray: () => !!life.blaze.
     else if (t.kind === 'floor') { if (S.mode === 'xr') teleport(t.point); }
     aim.key = '';
   }
-  function enter(b) { if (airborne()) return; if (S.scenario === 'drill') return tell('DRILL RUNNING', 'Finish or end the fault drill first.'); if (held) release(true); if (menu.group.visible) pinMenu(false); S.perch = false; life.drop(); if (!life.drive(b)) return; select(null); face(b.x + Math.cos(b.a) * 20, b.z - Math.sin(b.a) * 20); tell(b.model.type === 'MBT' ? 'YOU ARE THE COMMANDER' : 'YOU ARE DRIVING', b.model.type === 'MBT' ? 'Stick drives. The gun follows your eyes. Fire on the range.' : 'Stick drives, back button steps out.'); }
+  function enter(b) { life.leave(); if (S.scenario === 'drill') return tell('DRILL RUNNING', 'Finish or end the fault drill first.'); if (held) release(true); if (menu.group.visible) pinMenu(false); S.perch = false; life.drop(); if (!life.drive(b)) return; select(null); face(b.x + Math.cos(b.a) * 20, b.z - Math.sin(b.a) * 20); tell(b.model.type === 'MBT' ? 'YOU ARE THE COMMANDER' : 'YOU ARE DRIVING', b.model.type === 'MBT' ? 'Stick drives. The gun follows your eyes. Fire on the range.' : 'Stick drives, back button steps out.'); }
   function back() {
-    if (menu.group.visible) return pinMenu(false); if (life.driver) { life.stepOut(); refreshBoards(); return; } if (held) return release(true);
+    if (menu.group.visible) return pinMenu(false); if (life.driver) { life.stepOut(); refreshBoards(); return; } if (life.fly.ride) { life.leave(); return tell('YOU ARE OUT', 'Click the helicopter to fly again.', 3); } if (held) return release(true);
     if (life.blaze.held) return life.drop();
     if (S.perch) { S.perch = false; camera.position.set(TOWER.x, EYE, TOWER.z - 6); return; } if (info.mesh.visible) return select(null); pinMenu(true);
   }
-  const airborne = () => life.fly.ride && (tell('YOU ARE IN THE AIR', 'Wait until the helicopter lands.'), true);
-  life.climb = () => { if (airborne()) return; if (life.driver) life.stepOut(); life.drop(); if (held) release(true); S.perch = true; camera.position.set(TOWER.x, TOWER.y + EYE, TOWER.z - 5); face(0, 40); duty('tower'); sound.motor(1.5); tell('CONTROL TOWER', 'The whole base below you. Walk round the balcony.'); };
+  life.climb = () => { life.leave(); if (life.driver) life.stepOut(); life.drop(); if (held) release(true); S.perch = true; camera.position.set(TOWER.x, TOWER.y + EYE, TOWER.z - 5); face(0, 40); duty('tower'); sound.motor(1.5); tell('CONTROL TOWER', 'The whole base below you. Walk round the balcony.'); };
 
   // name of what is being pointed at and what the trigger will do, just under the dot
   const aim = { p: canvasPanel(0.62, 0.15, 700), key: '' }; aim.p.mesh.visible = false; aim.p.mesh.renderOrder = 70; aim.p.mesh.material.depthTest = false; scene.add(aim.p.mesh); info.mesh.renderOrder = 60; info.mesh.material.depthTest = false;
@@ -423,7 +423,7 @@ onSeen: (kind, what, learned) => showRemote(learned), spray: () => !!life.blaze.
     // keep it smooth: give up the costliest effects first on a slow phone
     const real = performance.now(), step = Math.min(0.25, (real - (hs.last || real)) / 1000); hs.last = real; if (step > 0 && hs.on) { if (step > 1 / 38) { hs.slow += step; hs.fast = 0; } else hs.fast += step; if (hs.fast > 4) hs.slow = 0; if (hs.slow > 2.5) { hs.slow = 0; easeOff(); } }
     // the dot sits at the depth of what you look at: any nearer and each eye would see its own dot
-    const usable = t && t.kind !== 'floor' && t.kind !== 'panel' && t.kind !== 'none', d = THREE.MathUtils.clamp(hs.dist * 0.98, 0.6, 30); gaze.position.z = -d; gaze.scale.setScalar(((usable ? 1.35 : 1) * d) / 0.6); gaze.material.color.set(usable ? 0xF07A3A : 0xEFE8D2);
+    const usable = t && t.kind !== 'floor' && t.kind !== 'panel' && t.kind !== 'none' && t.kind !== 'pilot', d = THREE.MathUtils.clamp(hs.dist * 0.98, 0.6, 30); gaze.position.z = -d; gaze.scale.setScalar(((usable ? 1.35 : 1) * d) / 0.6); gaze.material.color.set(usable ? 0xF07A3A : 0xEFE8D2);
   }
   function easeOff() {
     const pr = renderer.getPixelRatio(), q = base.quality; if (q === 0) base.setQuality(1); else if (pr > 1.15) { renderer.setPixelRatio(Math.max(1, pr - 0.25)); stage.resize(); } else if (q === 1) base.setQuality(2); else if (q === 2) base.setQuality(3); else if (pr > 0.8) { renderer.setPixelRatio(pr - 0.15); stage.resize(); } else return;
@@ -442,7 +442,7 @@ onSeen: (kind, what, learned) => showRemote(learned), spray: () => !!life.blaze.
     ]],
     ['Events', [
       ['Scramble', () => ev('scramble')], ['Engine fire', () => ev('fire')], ['Flypast', () => ev('jets')], ['Range salvo', () => ev('salvo')], ['Dust storm', () => ev('storm')], [() => (base.night ? 'Make it day' : 'Make it night'), () => { base.night = base.night ? 0 : 1; }, () => base.night],
-      ['Fly helicopter', () => { pinMenu(false); if (life.fly.on) return tell('HELICOPTER IS IN THE AIR', 'Wait until it lands.'); jump(PAD.x + 3, PAD.z + 6, PAD.x, PAD.z); life.run.heli(); life.fly.ride = true; S.perch = false; }], ['Fire tank gun', () => { pinMenu(false); const t = life.bodies.find(b => b.driveOnly && b.model.root.name === 'BASTION-R'); enter(t); }], ['New fault drill', () => { pinMenu(false); if (S.scenario === 'drill') startDrill(); else setScenario('drill'); }],
+      ['Fly helicopter', () => { pinMenu(false); jump(PAD.x - 6, PAD.z + 6, 0, 178); life.board(); }], ['Fire tank gun', () => { pinMenu(false); const t = life.bodies.find(b => b.driveOnly && b.model.root.name === 'BASTION-R'); enter(t); }], ['New fault drill', () => { pinMenu(false); if (S.scenario === 'drill') startDrill(); else setScenario('drill'); }],
     ]],
     ['Go to', [
       ['Hall', go2(0, 6, 0, -17)], ['Hall door', go2(9, 33, 0, 90)], ['Yard flag', go2(-6, 64, 0, 56)], ['Tank parade', go2(-32, 77, -70, 77)], ['Helipad', go2(PAD.x - 11, PAD.z - 12, PAD.x, PAD.z)], ['Tower top', () => { pinMenu(false); life.climb(); }],
@@ -473,14 +473,14 @@ onSeen: (kind, what, learned) => showRemote(learned), spray: () => !!life.blaze.
   /** Moves the two images together or apart by a share of the screen width, and remembers it. */
   function fit(by) { if (!hs.stereo) return; const c = hs.stereo.cfg, W = renderer.domElement.clientWidth; c.sep = THREE.MathUtils.clamp(hs.stereo.layout().sep + by * W, W * 0.3, W * 0.62); hs.cfg = { sep: c.sep, fov: c.fov }; localStorage.setItem(HS_KEY, JSON.stringify(hs.cfg)); }
   function setScenario(s) {
-    if (life.driver) life.stepOut(); if (held) release(true); S.scenario = s; root.querySelectorAll('[data-scn] button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
+    if (life.driver) life.stepOut(); life.leave(); if (held) release(true); S.scenario = s; root.querySelectorAll('[data-scn] button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
     if (s === 'drill') startDrill(); else { bays.forEach(b => b.model.setPack(false)); S.drill = null; jobCard(); renderPanel(); refreshBoards(); } renderActs();
   }
 
   // ---------- getting about ----------
   /** Turns the view towards a point. */
   function face(tx, tz) { const want = Math.atan2(-(tx - camera.position.x), -(tz - camera.position.z)); if (S.mode === 'cardboard' && orientQuat(oq)) yawOffset.v = want - new THREE.Euler().setFromQuaternion(oq, 'YXZ').y; else { yaw = want; pitch = 0.02; } }
-  function jump(x, z, tx, tz) { if (airborne()) return; if (life.driver) life.stepOut(); if (held) release(true); life.drop(); S.perch = false; if (menu.group.visible) pinMenu(false); camera.position.set(x, groundY(x, z) + EYE, z); face(tx, tz); renderActs(); }
+  function jump(x, z, tx, tz) { life.leave(); if (life.driver) life.stepOut(); if (held) release(true); life.drop(); S.perch = false; if (menu.group.visible) pinMenu(false); camera.position.set(x, groundY(x, z) + EYE, z); face(tx, tz); renderActs(); }
   function walkTo(i) { S.focus = i; const b = bays[i], c = Math.cos(b.a), s = -Math.sin(b.a); jump(b.x + c * 8.4 - s * 1.6, b.z + s * 8.4 + c * 1.6, b.x, b.z); }
 
   const onFs = () => { if (hs.on && !document.fullscreenElement && hs.wasFull) { if (quick) hs.wantFull = true; else launch(); } };   // the remote's "back" button must not throw the visitor out
@@ -597,7 +597,7 @@ onSeen: (kind, what, learned) => showRemote(learned), spray: () => !!life.blaze.
   async function launch() {
     if (xrSession) { await xrSession.end().catch(() => {}); }
     if (document.pointerLockElement) document.exitPointerLock();
-    hsStop(); if (life.driver) life.stepOut(); sound.silence(); S.mode = null; gaze.visible = cap.mesh.visible = bar.mesh.visible = aim.p.mesh.visible = menu.group.visible = false; camera.position.set(0, EYE, 6); yaw = 0; pitch = 0.05; camera.rotation.set(pitch, yaw, 0);
+    hsStop(); if (life.driver) life.stepOut(); life.leave(); sound.silence(); S.mode = null; gaze.visible = cap.mesh.visible = bar.mesh.visible = aim.p.mesh.visible = menu.group.visible = false; camera.position.set(0, EYE, 6); yaw = 0; pitch = 0.05; camera.rotation.set(pitch, yaw, 0);
     $('[data-modetag]', page).classList.add('hidden'); $('[data-help]', page).textContent = ''; renderActs();
     let vrOK = false; try { vrOK = !!(navigator.xr && await navigator.xr.isSessionSupported('immersive-vr')); } catch { /* none */ }
     const gyro = 'DeviceOrientationEvent' in window && isPhone();

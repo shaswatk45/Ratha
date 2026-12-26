@@ -279,7 +279,8 @@ With the fit check: on the phone, open the HTTPS address and choose **VR Mainten
 | Repair | Click an engine deck, take a part from the stand, put a new one in. The repair is saved on the server |
 | Drone scan | Menu > Vehicle. The drone flies round the vehicle and shows what the AI found |
 | Drive | Click a hatch. The stick drives; in a Bastion tank the gun follows your eyes and the trigger fires on the range |
-| Events | Menu > Events: scramble, engine fire, flypast, range salvo, dust storm, night, helicopter ride |
+| Events | Menu > Events: scramble, engine fire, flypast, range salvo, dust storm, night |
+| Fly | Click the helicopter (or Menu > Events). Stick forward flies where you look: up to climb, down to land. Trigger: guided tour. **Back gets you out at any moment** |
 | Go to | Menu > Go to: hall, yard, parade, helipad, tower, range |
 
 Global features: command palette (`Ctrl+K`), voice commands (`V`), narration, copilot (`/`), night theme, and phone pairing by QR.
