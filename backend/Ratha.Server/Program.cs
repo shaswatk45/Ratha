@@ -191,6 +191,16 @@ app.MapPost("/api/results", (JsonObject body) =>
     return result;
 });
 
+// ---------- messages from a phone that has no visible console (VR remote signals) ----------
+var clientLog = new System.Collections.Concurrent.ConcurrentQueue<string>();
+app.MapPost("/api/client-log", (ClientLog r) =>
+{
+    foreach (var line in (r.Lines ?? []).Take(60)) clientLog.Enqueue(line.Length > 300 ? line[..300] : line);
+    while (clientLog.Count > 400) clientLog.TryDequeue(out _);
+    return Results.Ok();
+});
+app.MapGet("/api/client-log", () => clientLog.ToArray());
+
 // ---------- REST: copilot ----------
 // Web app: it finds the manual passages itself and answers from them when Claude is not available (503).
 app.MapPost("/api/copilot", async (CopilotRequest r, CancellationToken stop) =>
@@ -240,6 +250,7 @@ Console.WriteLine($"""
       Laptop  ->  http://localhost:{httpPort}
       Phone   ->  {phoneUrl ?? "(no Wi-Fi address found)"}   (same Wi-Fi; accept the certificate warning once)
       Model   ->  trained {engine.Bundle.TrainedAt}
+      VR      ->  {(phoneUrl == null ? "(no Wi-Fi address found)" : phoneUrl + "/vr")}   (phone in a headset; http://localhost:{httpPort}/vr shows the QR code)
       Status  ->  http://localhost:{httpPort}/backend
     """);
 
@@ -271,6 +282,7 @@ static string FindRoot()
 }
 
 record WhatIfRequest(string? Sensor, double Shift);
+record ClientLog(string[]? Lines);
 record AskRequest(string? Q, string? Vehicle);
 record Passage(string? Title, string? Ref, string? Text);
 record CopilotRequest(string? Q, Passage[]? Passages, JsonElement? Context);

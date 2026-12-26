@@ -137,7 +137,7 @@ export function createStage(container, { ar = false, xr = false, floor = true, f
   let running = true, renderFn = null;
   renderer.setAnimationLoop((t, xrFrame) => {
     if (!running) return;
-    const dt = Math.min(0.05, clock.getDelta());
+    const dt = Math.min(xr ? 0.1 : 0.05, clock.getDelta());
     if (tween) {
       const k = Math.min(1, (performance.now() - tween.t0) / tween.ms), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
       controls.target.lerpVectors(tween.fromT, tween.toT, e);

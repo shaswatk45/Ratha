@@ -66,5 +66,6 @@ Write-Host "`nReady."
 Write-Host "  Web app      http://localhost:$port"
 Write-Host "  Status page  http://localhost:$port/backend"
 if ($info.phoneUrl) { Write-Host "  Phone        $($info.phoneUrl)   (same Wi-Fi, accept the certificate warning once)" }
+if ($info.phoneUrl) { Write-Host "  VR headset   $($info.phoneUrl)/vr   (QR code: http://localhost:$port/vr)" }
 Write-Host '  Presenter    press F5 in the Unity app, then Space for each scene'
 Write-Host 'Keep the backend window open during the demo.'

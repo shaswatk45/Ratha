@@ -13,6 +13,11 @@ import { registerVoice, toggleVoice, voiceSupported, speak, voiceCommands, setTT
 const setTheme = t => { document.documentElement.dataset.theme = t; prefs.set('theme', t); document.querySelector('meta[name=theme-color]').content = t === 'night' ? '#0E100A' : '#2B3319'; };
 setTheme(prefs.get('theme', 'field'));
 
+// ---------- /vr: straight into the headset ----------
+// https://<laptop>:5443/vr on a phone opens the hangar in stereo and nothing else; on a computer it shows the QR code for it.
+const quickVR = /^\/vr\/?$/.test(location.pathname);
+if (quickVR) { document.documentElement.classList.add('quick-vr'); history.replaceState(null, '', `/vr#/vr?quick=1${new URLSearchParams(location.search).get('vehicle') ? '&vehicle=' + new URLSearchParams(location.search).get('vehicle') : ''}`); }
+
 // ---------- shell ----------
 const groups = [...new Set(ROUTES.filter(r => !r.hidden).map(r => r.group))];
 const app = $('#app');
@@ -50,13 +55,26 @@ app.innerHTML = `
   </nav>
 </div>`;
 
-startRouter($('#main'), r => {
+const openRouter = () => startRouter($('#main'), r => {
   $('[data-sec]').textContent = '§' + r.num;
   $('[data-title]').textContent = r.title;
   $('[data-tm]').textContent = r.tm || '';
   document.title = `${r.title} · RATHA`;
   $$('[data-path]').forEach(a => a.classList.toggle('on', a.dataset.path === r.path || (r.path === 'procedure' && a.dataset.path === 'academy') || (r.path === 'sensor' && a.dataset.path === 'vibration')));
 });
+if (quickVR && !isPhone()) vrPoster(); else openRouter();
+
+/** The laptop side of /vr: a full-page code to scan. */
+async function vrPoster() {
+  const info = await api.get('/api/info').catch(() => null), url = info?.phoneUrl && info.phoneUrl + '/vr';
+  const box = el(`<div class="vr-poster"><div class="vr-poster-mark">RATHA VR</div>
+    ${url ? '<img data-q alt="QR code">' : ''}<div class="mono">${esc(url || 'No Wi-Fi address found. Connect the laptop to Wi-Fi and reload.')}</div>
+    <p>Scan with the phone (same Wi-Fi). Accept the certificate warning once, tap the screen, put the phone in the headset.</p>
+    <button class="btn sm" data-here>Open here instead</button></div>`);
+  document.body.appendChild(box);
+  box.querySelector('[data-here]').onclick = () => { box.remove(); location.href = '/#/vr'; };
+  if (url) box.querySelector('[data-q]').src = await QRCode.toDataURL(url, { margin: 1, width: 640, color: { dark: '#1E2117', light: '#ffffff' } });
+}
 
 // ---------- clock / connection ----------
 setInterval(() => { $('[data-clock]').textContent = fmt.zulu(new Date()); }, 1000);
@@ -72,6 +90,7 @@ api.get('/api/info').then(info => {
 
 // ---------- alerts → toasts ----------
 on('alert', a => {
+  if (quickVR) return;   // nothing over the picture, no voice in the ear
   if (a.level === 'info') return toast({ title: `${a.name}`, body: esc(a.text), level: 'info', timeout: 4500 });
   toast({ title: `${a.level === 'critical' ? 'CRITICAL' : a.level === 'warning' ? 'WARNING' : 'CAUTION'} · ${a.name}`, body: esc(a.text), level: a.level, timeout: 8000, action: { label: 'Open twin', run: () => go('twin/' + a.vehicle) } });
   if (a.level !== 'caution') speak(`${a.level}. ${a.name}. ${a.text}`);
@@ -199,7 +218,7 @@ registerVoice([
 
 // ---------- boot ----------
 connect();
-identify();
+if (!quickVR) identify();
 if (isPhone() && !location.hash) go('');
 setTimeout(() => $('#boot').classList.add('out'), 350);
 setTimeout(() => $('#boot')?.remove(), 1000);

@@ -6,7 +6,8 @@ import * as THREE from 'three';
 // 63 mm (average lens spacing) at the 160 dpi CSS-pixel density of Android phones
 export const defaultSep = W => Math.round(Math.min(W / 2, 63 / 0.1588));
 
-export function createHeadsetRenderer(renderer) {
+/** `effects` (optional) may draw something before and after each eye: { before(eye), after(eye) }. */
+export function createHeadsetRenderer(renderer, effects = null) {
   const eyes = [new THREE.PerspectiveCamera(), new THREE.PerspectiveCamera()];
   eyes.forEach(e => (e.matrixWorldAutoUpdate = false));
   const size = new THREE.Vector2(), shift = new THREE.Matrix4(), clear = new THREE.Color();
@@ -33,10 +34,13 @@ export function createHeadsetRenderer(renderer) {
       eye.fov = cfg.fov; eye.aspect = vw / H; eye.near = camera.near; eye.far = camera.far; eye.updateProjectionMatrix();
       eye.matrixWorld.copy(camera.matrixWorld).multiply(shift.makeTranslation(s * cfg.ipd / 2, 0, 0));
       eye.matrixWorldInverse.copy(eye.matrixWorld).invert();
+      eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();
       const x = W / 2 + s * sep / 2 - vw / 2;
+      if (effects) { renderer.setScissorTest(false); effects.before(eye); renderer.setScissorTest(true); }
       renderer.setViewport(x, 0, vw, H); renderer.setScissor(x, 0, vw, H);
-      if (i === 1) renderer.shadowMap.autoUpdate = false;              // both eyes share one shadow pass
+      if (i === 1 && autoShadow) renderer.shadowMap.autoUpdate = false;              // both eyes share one shadow pass
       renderer.render(scene, eye);
+      effects?.after(eye);
     });
     renderer.shadowMap.autoUpdate = autoShadow;
     renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H);

@@ -83,7 +83,7 @@ npm run backend:test   # C# AI and simulator against the JavaScript version: 8,3
 
 The phone uses the web app over **https://\<laptop-ip\>:5443** (shown by the backend and on its status page). Accept the certificate warning once. WebXR needs Chrome and Google Play Services for AR.
 
-**VR headset for a phone** (Cardboard, VR Box): open the same address on the phone, *VR Maintenance Bay → Phone headset*. Adjust *Lens spacing* once until the two crosses become one, press *Start*, put the phone in. Look at parts to inspect them, at orange rings to walk, and down for the menu.
+**VR headset for a phone** (Cardboard, VR Box, IRUSU): open `http://localhost:5173/vr` on the laptop, scan the code, press *Enter VR*, put the phone in. The remote's stick walks, its trigger uses what the dot is on, another button or looking down opens the menu. If the stick does nothing, switch the remote to its cursor mode (hold **@** and press **A**, **B**, **C** or **D** until a cursor shows), or hold the trigger to walk.
 
 ## Common problems
 

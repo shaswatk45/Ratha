@@ -8,7 +8,153 @@ RATHA is one connected platform: a **C# (ASP.NET Core) backend**, a **Unity desk
 
 ---
 
-> **New laptop?** See [SETUP.md](SETUP.md): install, run, Unity app download and troubleshooting.
+> **New laptop?** Give [this prompt](#run-it-on-a-new-laptop-prompt-for-your-ai-agent) to an AI agent and it sets everything up, or follow [SETUP.md](SETUP.md) yourself.
+
+## Run it on a new laptop: prompt for your AI agent
+
+Never set up a project like this before? Open an AI agent that can run commands on your laptop (Claude Code, Cursor, Copilot agent mode or similar), copy **everything** in the box below and paste it as your first message. It lists every tool, what it is for, how to install it and how to check it. You only click *Yes* on install prompts and do the steps on the phone.
+
+`````text
+You are setting up and running a student project called RATHA on my brand-new Windows laptop and my Android phone.
+I am a beginner. I do not know any of the tools. Do the work yourself in the terminal, explain each step in one or two
+plain sentences, and check that each step worked before starting the next one.
+
+RULES
+- Work in Windows PowerShell. Ask me before each install or download, and tell me its name and size.
+- Tell me when a Windows "Do you want to allow this app" (admin) window will appear. I click it, not you.
+- Never ask me to paste a password, API key or token into this chat. I sign in to things myself.
+- Do not change the project's source code, package versions or Unity version. If something fails, read the error and
+  use the TROUBLESHOOTING list below first.
+- Never say a step worked unless you ran its CHECK and saw the expected result.
+
+WHAT THE PROJECT IS
+Repository: https://github.com/shaswatk45/Ratha (public, no account needed)
+RATHA trains people to maintain and diagnose (fictional) defence vehicles with AI, AR and VR. Three parts:
+1. Backend: C#, ASP.NET Core 8, folder backend/. Simulates 12 vehicles, runs the AI, serves the web app.
+   Ports: 5173 (http, this laptop) and 5443 (https, the phone). Everything else connects to it, so it must be running.
+2. Web app: JavaScript, Three.js, WebXR, folder src/, built into dist/. Runs in Chrome on the laptop and on the phone.
+   THE VR AND AR ARE HERE: page /vr is the VR base for a phone in a headset.
+3. Unity app: C#, Unity 6, folder unity/. A Windows desktop program. It is NOT an Android or Quest app and needs no
+   VR plugins. A ready-made RATHA.exe can be downloaded, so Unity itself is only needed to open or change the project.
+No database, Docker, Python, Android Studio or Visual Studio is needed.
+
+TOOLS, REQUIRED
+| Tool | What it does here | Install command | CHECK |
+| Git | downloads the code | winget install --id Git.Git -e | git --version |
+| Node.js LTS (20.19+, or 22.12 and newer), comes with npm | installs the web packages and builds the web app | winget install --id OpenJS.NodeJS.LTS -e | node --version ; npm.cmd --version |
+| .NET 8 SDK (the SDK, not only the Runtime) | compiles and runs the C# backend | winget install --id Microsoft.DotNet.SDK.8 -e | dotnet --list-sdks shows a line starting with 8. or higher |
+| Google Chrome | shows the web app | winget install --id Google.Chrome -e | it opens |
+If winget is missing: update "App Installer" in the Microsoft Store, or download from https://git-scm.com/download/win ,
+https://nodejs.org (LTS) and https://dotnet.microsoft.com/download/dotnet/8.0 (SDK, Windows x64).
+After installing, open a NEW terminal, or refresh the path in this one:
+  $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')
+
+INSTALLED BY THE PROJECT ITSELF (do not install these by hand)
+- npm packages from package.json: vite (build tool), three (3D), @mediapipe/tasks-vision (hand gestures), js-aruco2
+  (AR markers), express and ws (optional Node server), qrcode, qrcode-terminal, selfsigned, lucide (icons),
+  @fontsource fonts, @anthropic-ai/sdk (optional copilot).
+- The NuGet package Anthropic for C# (optional copilot), fetched at the first backend build.
+Both need internet the first time.
+
+TOOLS, OPTIONAL
+- Unity Hub + Unity 6000.6.10f1: only to open the project in the Unity editor or rebuild RATHA.exe.
+  winget install --id Unity.UnityHub -e
+  I sign in to Unity Hub myself (free account) and accept the free Personal licence. Install exactly 6000.6.10f1: if the
+  Hub does not list it, find it at https://unity.com/releases/editor/archive . Windows building is included; no Android, iOS
+  or WebGL module is needed. Plan for at least 15 GB of free space. Tell me before starting this large download.
+- Claude API access: better answers from the "copilot". Everything works without it.
+
+STEP 1, THE CODE. Use a folder that is NOT inside OneDrive.
+  New-Item -ItemType Directory -Force C:\dev ; Set-Location C:\dev
+  git clone https://github.com/shaswatk45/Ratha.git ; Set-Location C:\dev\Ratha
+  CHECK: start.bat and package.json exist in C:\dev\Ratha .
+
+STEP 2, THE UNITY APP, READY-MADE (about 37 MB). Run in C:\dev\Ratha:
+  Invoke-WebRequest https://github.com/shaswatk45/Ratha/releases/latest/download/RATHA-Unity-Windows.zip -OutFile RATHA-Unity-Windows.zip
+  Expand-Archive RATHA-Unity-Windows.zip -DestinationPath RATHA-Unity-Windows -Force
+  CHECK: C:\dev\Ratha\RATHA-Unity-Windows\RATHA.exe exists.
+
+STEP 3, CHECK THE TOOLS
+  .\start.bat -Check
+  It must print a Node.js version, a .NET SDK version and the path of the Unity app, with nothing in red.
+
+STEP 4, START EVERYTHING
+  .\start.bat
+  The first time it installs packages, builds the web app and compiles the backend, so it takes several minutes. It opens a
+  second window titled "RATHA C# backend", the status page and the Unity app. The backend window must stay open.
+  If Windows Firewall asks about dotnet, I tick "Private networks" and click Allow.
+  CHECKS:
+  - Invoke-RestMethod http://localhost:5173/api/info   returns data and a phoneUrl
+  - http://localhost:5173/backend   the C# backend's live status page opens
+  - http://localhost:5173           the web app opens
+  - the Unity app shows "C# BACKEND ONLINE" at the top right and 12 vehicles
+  Later starts are the same command and take seconds.
+
+STEP 5, SELF-TESTS
+  npm.cmd test                  expect: 11 passed, 0 failed
+  npm.cmd run backend:test      expect: 8377 values compared, 0 different
+  Optional, takes about 3 minutes and moves through the Unity app by itself, with the backend running:
+  Start-Process .\RATHA-Unity-Windows\RATHA.exe -ArgumentList '-tour','C:\dev\ratha-check' -Wait
+  Get-Content C:\dev\ratha-check\report.txt -Tail 1      expect: ALL PASS
+
+STEP 6, THE PHONE (Android)
+  The phone needs: Google Chrome, up to date. For the AR pages also "Google Play Services for AR" from the Play Store and
+  a phone from https://developers.google.com/ar/devices . VR does not need it. No app is installed on the phone.
+  Guide me through this:
+  a. Phone and laptop on the same Wi-Fi. College and guest Wi-Fi often blocks devices from seeing each other. Then turn on
+     the phone's hotspot, connect the laptop to it, and restart the backend so it uses the new address.
+  b. On the laptop open http://localhost:5173/vr . It shows a QR code. I scan it with the phone and open it in Chrome.
+     The address is https://<laptop-ip>:5443/vr . It must be https, or the motion sensor does not work.
+  c. Chrome says "Your connection is not private". That is expected: the laptop made its own certificate.
+     I tap Advanced, then Proceed.
+  d. Tap Enter VR, turn the phone sideways and put it in the headset (Cardboard, VR Box, IRUSU or similar).
+  CHECK: moving my head turns the view, and the backend's status page lists a phone.
+
+STEP 7, THE BLUETOOTH REMOTE (optional)
+  I pair it in the phone's Bluetooth settings before opening the page. Stick: walk. Trigger: use what the dot points at.
+  Another button: back or menu. Looking down for half a second opens the menu, looking up closes it.
+  If the stick does nothing, switch the remote to its cursor (mouse) mode: hold @ and press A, B, C or D until a cursor
+  shows, then enter VR again. In every mode, holding the trigger also walks. Without a remote: tap to click, hold to walk.
+  What the remote sends is listed at http://localhost:5173/api/client-log .
+
+STEP 8, OPTIONAL: OPEN IT IN THE UNITY EDITOR
+  In Unity Hub: Add, Add project from disk, choose C:\dev\Ratha\unity , open it with 6000.6.10f1. The first opening takes several
+  minutes. Do not accept an upgrade to another Unity version. Main.unity is empty on purpose: App.cs builds everything
+  when Play is pressed. Menu RATHA > Live data shows live backend data, RATHA > Preview shows a vehicle without playing.
+  To rebuild the exe, close the editor and run:
+  powershell -ExecutionPolicy Bypass -File unity\build.ps1
+  The result is %USERPROFILE%\RathaUnity\Build\RATHA.exe and start.bat uses it from then on.
+
+DEMO ORDER
+  1. .\start.bat   2. Unity app: press F5, then Space for each scene (Esc stops)   3. http://localhost:5173/backend to show the
+  C# backend working   4. http://localhost:5173/vr , scan with the phone, Enter VR.
+  Do one full run the day before. After the first run, laptop and phone need the same network but no internet (only hand
+  gestures, voice input and the optional Claude answers use it).
+
+TROUBLESHOOTING
+- "running scripts is disabled on this system": write npm.cmd instead of npm, and use start.bat, not start.ps1.
+- "node", "git" or "dotnet" is not recognized: open a new terminal or refresh the path as shown above.
+- "No .NET SDK found": the Runtime was installed instead of the SDK. Install Microsoft.DotNet.SDK.8.
+- Port 5173 is already in use: a backend is already running. Use it, or close the window titled "RATHA C# backend".
+- npm install fails: check the internet connection, run it again, and make sure the folder is not in OneDrive.
+- The phone cannot open the page, in this order: same network? Address starts with https and ends with :5443/vr ? Laptop's
+  network set to Private (Settings, Network and internet, the connection's properties)? Then, with my permission, in an
+  administrator PowerShell:
+  New-NetFirewallRule -DisplayName "RATHA" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 5173,5443 -Profile Private
+  If it is still blocked, look in "Allow an app through Windows Firewall" for a dotnet entry that is not allowed on Private.
+  Otherwise use the phone's hotspot.
+- The laptop's address changed (another Wi-Fi): close the backend window, run start.bat again, scan the new QR code.
+- Unity app says WAITING FOR BACKEND: start the backend first.
+- "Windows protected your PC" for RATHA.exe: the program is not signed. Ask me; I can choose More info, Run anyway.
+- Unity app is slow: start it with -quality standard . A gaming graphics card gets high quality by itself.
+- I see double in the headset: back button, View, then "Images closer" or "Images apart".
+
+START NOW with step 0: check the Windows version, free disk space (3 GB is enough without the Unity editor), and which of the
+tools above are already installed. Show me a short list of what is missing and ask before you install anything.
+When all steps are done, give me a one-page summary: how to start it, how to stop it, the phone address, the demo order.
+`````
+
+More detail for people: [SETUP.md](SETUP.md).
 
 ## Quick start
 
@@ -107,7 +253,7 @@ $env:RATHA_LLM = "1"   # only needed with `ant auth login`; set it in the window
 | 06 | **Fault-Finding Drill** | A hidden fault and a crew complaint. Every test costs time. You are scored against the AI-optimal path |
 | 07 | **AR Field Mode** (phone) | **WebXR** hit-test placement (tabletop 1:12 or full 1:1), **ArUco marker** tracking with pose, the **camera defect inspector** (corrosion / coolant / oil), and a 3D fallback. Follows instructor casts |
 | — | **Marker sheet** | Printable ArUco markers 0–3 for Marker AR |
-| 08 | **VR Maintenance Bay** | Hangar with 3 bays bound to the worst live vehicles. Runs as **WebXR headset** (controllers, teleport), **phone headset** (Cardboard, VR Box: see below) or **desktop** (WASD + mouse). Includes a fault drill |
+| 08 | **VR Maintenance Base** | A whole base at 1:1 scale: a hall with the 12 fleet vehicles and their live AI status, and outside a tank parade, a firing range, a helipad and a control tower. Lift out engines, replace parts, drive, fire, fly along, put out an engine fire. Runs as **WebXR headset**, **phone headset** (Cardboard, VR Box, IRUSU: see below) or **desktop** (WASD + mouse). Includes a fault drill |
 | 09 | **Vibration Lab** | Live **FFT** from the phone accelerometer, the laptop mic or a simulated engine: waterfall, condition indicators, a learned-baseline **novelty detector** and band-energy z-scores |
 | — | **Sensor** (phone) | Turns the phone into a vibration sensor. Place it on a running engine or machine |
 | 10 | **Instructor Console** | Connected devices, cast to AR, broadcast, sim speed, **inject faults**, ground truth vs AI table, live trainee progress, results CSV, defect gallery |
@@ -115,11 +261,25 @@ $env:RATHA_LLM = "1"   # only needed with `ant auth login`; set it in the window
 
 ### VR with a phone in a headset
 
-Works with any viewer you slide a phone into (Cardboard, VR Box). On the phone, open the HTTPS address and choose **VR Maintenance Bay > Phone headset**, or press *Send to phone VR headset* in the Unity app.
+Works with any viewer you slide a phone into (Cardboard, VR Box).
+
+**Shortest way:** open `http://localhost:5173/vr` on the laptop, scan the code with the phone, tap *Enter VR*, put the phone in the headset. The address on the phone is `https://<laptop-ip>:5443/vr`. If you see double, press the back button, open *View* and use *Images closer* or *Images apart*.
+
+With the fit check: on the phone, open the HTTPS address and choose **VR Maintenance Bay > Phone headset**, or press *Send to phone VR headset* in the Unity app.
 
 1. Turn the phone sideways and look through the headset. If you see two crosses, move **Lens spacing** until they become one. The phone remembers it.
 2. Press **Start** and put the phone in within 5 seconds.
-3. Look at a **part** for a second to inspect it, at an **orange ring** on the floor to walk there, and **down** for the menu (explode, x-ray, fault drill, exit). A headset button, Bluetooth remote or gamepad acts at once; hold the button to walk.
+3. Turn your head to look. With a Bluetooth remote, the **stick walks**, the **trigger** uses what the dot is on, and any **other button** goes back or opens the menu. **Look down** for half a second to open the menu, look up to close it. Without a remote, tap the screen to click and hold it to walk.
+
+**The stick does nothing?** Before *Enter VR*, move it: the line on the screen must say *Stick works*. In some modes a remote sends its buttons but nothing for the stick that a web page can read. Switch it to its cursor (mouse) mode: hold **@** and press **A**, **B**, **C** or **D** until a cursor shows. In VR the stick then walks at once and the cursor is hidden. In the other modes, **hold the trigger to walk**. *View > Learn trigger* changes the trigger. Everything the remote sends is listed at `http://localhost:5173/api/client-log`.
+
+| In the base | How |
+|---|---|
+| Repair | Click an engine deck, take a part from the stand, put a new one in. The repair is saved on the server |
+| Drone scan | Menu > Vehicle. The drone flies round the vehicle and shows what the AI found |
+| Drive | Click a hatch. The stick drives; in a Bastion tank the gun follows your eyes and the trigger fires on the range |
+| Events | Menu > Events: scramble, engine fire, flypast, range salvo, dust storm, night, helicopter ride |
+| Go to | Menu > Go to: hall, yard, parade, helipad, tower, range |
 
 Global features: command palette (`Ctrl+K`), voice commands (`V`), narration, copilot (`/`), night theme, and phone pairing by QR.
 
@@ -168,6 +328,6 @@ data/     runtime store (work orders, results, defect photos)
 ## Known limits
 
 - The Unity app is a Windows desktop build. Its headset view is a side-by-side picture for a phone-style viewer or a projector demo; it has no OpenXR support and has not been tried in a headset. Phone AR stays in the WebXR app.
-- Phone and WebXR flows were built against the specs but have not been tested on a real device. Expect to tune marker size and inspector sensitivity on yours.
+- The phone headset mode has been used on one Android phone with a Bluetooth remote. The newest stick handling has only been tested with simulated input. Phone AR, marker AR and WebXR headsets have not been tested on a real device: expect to tune marker size and inspector sensitivity on yours.
 - The defect inspector is colour-based, not a trained detector. Lighting affects it.
 - Claude copilot answers are untested without credentials; the offline BM25 copilot always works.

@@ -338,3 +338,21 @@
   .xr-mode { padding: 9px 12px; }
   .xr-mode p { font-size: 12px; }
 }
+
+/* ---- /vr: headset view only ---- */
+.quick-vr body { background: #000; }
+.quick-vr .topbar, .quick-vr .rail, .quick-vr .mnav, .quick-vr .boot-sub { display: none; }
+.vr-tap { position: absolute; inset: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 12px 20px; background: rgba(12, 14, 8, .74); color: #EFE8D2; text-align: center; }
+.vr-tap button { font-family: var(--f-head); font-weight: 700; font-size: 32px; letter-spacing: .08em; text-transform: uppercase; background: var(--signal); color: #fff; border: 0; padding: 14px 44px; cursor: pointer; }
+.vr-tap span { font-size: 16px; }
+.vr-tap p { margin: 0; max-width: 620px; font-size: 14px; line-height: 1.45; color: #C9C3A4; }
+.xr.hs-mode .xr-center { padding: 0; }
+.vr-poster { position: fixed; inset: 0; z-index: 2000; background: #2B3319; color: #EDE6D3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; padding: 20px; }
+.vr-poster-mark { font-family: 'Big Shoulders Stencil Display'; font-weight: 800; font-size: 64px; }
+.vr-poster img { width: min(52vh, 80vw); background: #fff; padding: 10px; }
+.vr-poster .mono { font-size: 20px; }
+.vr-poster p { margin: 0; max-width: 560px; color: #C9C3A4; }
+
+.vr-tap em { font-style: normal; font-size: 16px; color: #F2A24E; margin-top: 8px; }
+.vr-tap em.ok { color: #9CCB6B; }
+.hs-mode, .hs-mode * { cursor: none !important; }

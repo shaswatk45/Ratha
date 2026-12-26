@@ -81,7 +81,7 @@ function finTexture() {
   return t;
 }
 
-function stencilTexture(text, sub) {
+export function stencilTexture(text, sub) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 160;
   const x = c.getContext('2d');
   x.clearRect(0, 0, 512, 160);
